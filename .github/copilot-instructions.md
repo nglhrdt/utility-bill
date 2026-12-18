@@ -1,13 +1,5 @@
 # Project instructions
 
-## Goal
-
-Build a TypeScript application with a Node.js API and a React client. Use the
-existing devcontainer's authentik for authentication and PostgreSQL for API
-data. The initial client should provide a way to log in and, after login, show
-only a card and a logout button. Do not invent utility-bill features, data
-models, or card content; ask for requirements when they are needed.
-
 ## Architecture
 
 - Keep client, API, and shared DTOs in clearly separated packages or
@@ -53,14 +45,14 @@ models, or card content; ask for requirements when they are needed.
 
 ## Client
 
-- Use shadcn/ui for UI components and TanStack Query (React Query) for server
-  data fetching and mutations.
+- Design the application mobile-first, starting with small-screen layouts and
+  progressively enhancing them for larger screens with responsive breakpoints.
+- Build the UI with shadcn/ui components and Tailwind CSS utility classes.
+  Reuse and compose existing shadcn/ui components instead of recreating them.
+- Use TanStack Query (React Query) for server data fetching and mutations.
 - Put each query or mutation in a dedicated custom hook; components should use
   those hooks instead of calling query APIs or fetching server data directly.
   Handle loading, empty, and error states where applicable.
-- Keep the initial authenticated screen limited to the card and logout button.
-  Do not show the card before authentication or add unrelated application
-  features.
 
 ## Testing and quality
 
