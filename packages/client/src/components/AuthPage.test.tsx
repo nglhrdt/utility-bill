@@ -1,12 +1,25 @@
 import "@testing-library/jest-dom/vitest";
-import { render, screen } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AuthPage } from "./AuthPage";
+
+let desktop: EventTarget & { matches: boolean };
+
+beforeEach(() => {
+  desktop = Object.assign(new EventTarget(), { matches: false });
+  vi.stubGlobal("matchMedia", vi.fn(() => desktop));
+});
+
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
 
 describe("AuthPage", () => {
   it("shows login when signed out", () => {
     render(<AuthPage user={undefined} loading={false} error={false} signedOut onLogin={vi.fn()} onLogout={vi.fn()} />);
     expect(screen.getByRole("button", { name: "Log in" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Open menu" })).not.toBeInTheDocument();
   });
 
   it("shows login errors", () => {
@@ -27,7 +40,39 @@ describe("AuthPage", () => {
     expect(screen.getByRole("status")).toHaveTextContent("Loading");
   });
 
-  it("shows card and logout for an authenticated user", () => {
+  it("opens the menu and logs out for an authenticated user", async () => {
+    const onLogout = vi.fn();
+    render(<AuthPage
+      user={{ sub: "1", name: "Ada", email: "ada@example.com" }}
+      loading={false}
+      error={false}
+      signedOut={false}
+      onLogin={vi.fn()}
+      onLogout={onLogout}
+    />);
+    expect(screen.getByRole("heading", { name: "Signed in" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Open menu" }));
+    const dialog = screen.getByRole("dialog", { name: "Menu" });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Log out" }));
+    expect(onLogout).toHaveBeenCalledOnce();
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  });
+
+  it("offers logout in the persistent sidebar", () => {
+    const onLogout = vi.fn();
+    render(<AuthPage
+      user={{ sub: "1", name: "Ada", email: "ada@example.com" }}
+      loading={false}
+      error={false}
+      signedOut={false}
+      onLogin={vi.fn()}
+      onLogout={onLogout}
+    />);
+    fireEvent.click(within(screen.getByRole("complementary", { name: "Menu" })).getByRole("button", { name: "Log out" }));
+    expect(onLogout).toHaveBeenCalledOnce();
+  });
+
+  it("closes the mobile drawer when the viewport becomes desktop-sized", async () => {
     render(<AuthPage
       user={{ sub: "1", name: "Ada", email: "ada@example.com" }}
       loading={false}
@@ -36,8 +81,31 @@ describe("AuthPage", () => {
       onLogin={vi.fn()}
       onLogout={vi.fn()}
     />);
-    expect(screen.getByRole("heading", { name: "Signed in" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Open menu" }));
+    expect(screen.getByRole("dialog", { name: "Menu" })).toBeInTheDocument();
+    act(() => {
+      desktop.matches = true;
+      desktop.dispatchEvent(new Event("change"));
+    });
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(within(screen.getByRole("complementary", { name: "Menu" })).getByRole("button", { name: "Log out" })).toHaveFocus();
+  });
+
+  it("closes the menu with Escape and returns focus to its trigger", async () => {
+    render(<AuthPage
+      user={{ sub: "1", name: "Ada", email: "ada@example.com" }}
+      loading={false}
+      error={false}
+      signedOut={false}
+      onLogin={vi.fn()}
+      onLogout={vi.fn()}
+    />);
+    const trigger = screen.getByRole("button", { name: "Open menu" });
+    fireEvent.click(trigger);
     expect(screen.getByRole("button", { name: "Log out" })).toBeInTheDocument();
+    fireEvent.keyDown(document, { key: "Escape" });
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(trigger).toHaveFocus();
   });
 
   it("shows a recoverable error", () => {
