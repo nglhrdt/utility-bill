@@ -14,3 +14,13 @@ export interface ApiError {
 export interface ApiHealth {
   status: "ok";
 }
+
+export interface CreateLandlord {
+  name: string;
+  email: string;
+  postalAddress: string;
+}
+
+export interface Landlord extends CreateLandlord {
+  id: number;
+}

@@ -21,7 +21,8 @@ export class AuthService {
     const jwks = await this.jwksPromise;
     const { payload } = await jwtVerify(token, jwks, {
       issuer: this.issuer,
-      audience: this.audience
+      audience: this.audience,
+      requiredClaims: ["exp", "sub"]
     });
     return identityFromPayload(payload);
   }

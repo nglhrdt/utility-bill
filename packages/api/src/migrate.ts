@@ -20,4 +20,16 @@ export async function migrate(pool: Pool): Promise<void> {
     "INSERT INTO schema_migrations (name) VALUES ($1) ON CONFLICT DO NOTHING",
     ["001_create_app_users.sql"]
   );
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS landlords (
+      id INTEGER GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+      name TEXT NOT NULL,
+      email TEXT NOT NULL,
+      postal_address TEXT NOT NULL
+    )
+  `);
+  await pool.query(
+    "INSERT INTO schema_migrations (name) VALUES ($1) ON CONFLICT DO NOTHING",
+    ["002_create_landlords.sql"]
+  );
 }

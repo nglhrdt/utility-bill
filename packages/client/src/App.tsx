@@ -32,6 +32,7 @@ export default function App() {
       onLogout={() => void logout()}
       signedOut={signedOut}
       loginError={loginError}
+      accessToken={accessToken}
     />
   );
 }

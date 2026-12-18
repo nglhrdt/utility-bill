@@ -1,4 +1,5 @@
 import "@testing-library/jest-dom/vitest";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AuthPage } from "./AuthPage";
@@ -13,6 +14,7 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
+  window.history.replaceState({}, "", "/");
 });
 
 describe("AuthPage", () => {
@@ -70,6 +72,48 @@ describe("AuthPage", () => {
     />);
     fireEvent.click(within(screen.getByRole("complementary", { name: "Menu" })).getByRole("button", { name: "Log out" }));
     expect(onLogout).toHaveBeenCalledOnce();
+  });
+
+  it("navigates between landlord pages from the menu and supports browser history", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response("[]")));
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(<QueryClientProvider client={client}><AuthPage
+      user={{ sub: "1", name: "Ada", email: "ada@example.com" }}
+      accessToken="token"
+      loading={false}
+      error={false}
+      signedOut={false}
+      onLogin={vi.fn()}
+      onLogout={vi.fn()}
+    /></QueryClientProvider>);
+    const nav = within(screen.getByRole("complementary", { name: "Menu" })).getByRole("navigation");
+    fireEvent.click(within(nav).getByRole("link", { name: "Landlords" }));
+    expect(await screen.findByText(/No landlords/)).toBeInTheDocument();
+    expect(window.location.pathname).toBe("/landlords");
+    fireEvent.click(within(nav).getByRole("link", { name: "Add landlord" }));
+    expect(screen.getByRole("heading", { name: "Add landlord" })).toBeInTheDocument();
+    act(() => {
+      window.history.replaceState({}, "", "/landlords");
+      window.dispatchEvent(new PopStateEvent("popstate"));
+    });
+    expect(screen.getByRole("heading", { name: "Landlords" })).toBeInTheDocument();
+  });
+
+  it("navigates from the mobile menu and closes it", async () => {
+    const client = new QueryClient();
+    render(<QueryClientProvider client={client}><AuthPage
+      user={{ sub: "1", name: "Ada", email: null }}
+      accessToken="token"
+      loading={false}
+      error={false}
+      signedOut={false}
+      onLogin={vi.fn()}
+      onLogout={vi.fn()}
+    /></QueryClientProvider>);
+    fireEvent.click(screen.getByRole("button", { name: "Open menu" }));
+    fireEvent.click(within(screen.getByRole("dialog", { name: "Menu" })).getByRole("link", { name: "Add landlord" }));
+    expect(screen.getByRole("heading", { name: "Add landlord" })).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
   });
 
   it("closes the mobile drawer when the viewport becomes desktop-sized", async () => {

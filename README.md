@@ -32,4 +32,6 @@ Open `http://localhost:5173`.
 - `npm run dev:api` - run the API
 - `npm run dev:client` - run the React client
 
-The API exposes `GET /api/health` and authenticated `GET /api/me`. Its full contract is in `packages/api/openapi.yaml`.
+Use the menu to add landlords and view their contact details. Landlords are shared with all authenticated users and stored in PostgreSQL; the API applies the schema migration on startup.
+
+The API exposes `GET /api/health`, authenticated `GET /api/me`, and authenticated `GET` and `POST /api/landlords`. Its full contract is in `packages/api/openapi.yaml`.

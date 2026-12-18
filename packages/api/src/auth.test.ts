@@ -51,7 +51,17 @@ describe("identityFromPayload", () => {
       .setExpirationTime("5m")
       .sign(privateKey);
 
-    await expect(new AuthService(issuer, audience, jwksUri).verifyBearerToken(token))
+    const auth = new AuthService(issuer, audience, jwksUri);
+    await expect(auth.verifyBearerToken(token))
       .resolves.toEqual({ sub: "subject-1", name: "Ada", email: "ada@example.com" });
+
+    const tokenWithoutExpiry = await new SignJWT({ name: "Ada" })
+      .setProtectedHeader({ alg: "RS256", kid: "test-key" })
+      .setIssuer(issuer)
+      .setAudience(audience)
+      .setSubject("subject-1")
+      .sign(privateKey);
+    await expect(auth.verifyBearerToken(tokenWithoutExpiry))
+      .rejects.toThrow(/exp/i);
   });
 });
