@@ -14,7 +14,11 @@ function setup() {
   const verify = vi.spyOn(auth, "verifyBearerToken").mockResolvedValue({
     sub: "user", name: "User", email: null
   });
-  const app = createApp(auth, new UserStore(pool), pool, "http://localhost:5173");
+  const app = createApp(auth, new UserStore(pool), pool, "http://localhost:5173", {
+    clientId: "public-client",
+    authorizationUrl: "https://issuer.example/authorize",
+    tokenUrl: "https://issuer.example/token"
+  });
   return { app, query, verify, pool };
 }
 

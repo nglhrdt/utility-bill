@@ -26,6 +26,9 @@ entries:
           url: http://localhost:5173/callback
           redirect_uri_type: authorization
         - matching_mode: strict
+          url: http://localhost:5173/api/docs/oauth2-redirect.html
+          redirect_uri_type: authorization
+        - matching_mode: strict
           url: http://localhost:5173
           redirect_uri_type: logout
       issuer_mode: per_provider

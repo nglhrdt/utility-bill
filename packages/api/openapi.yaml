@@ -3,6 +3,30 @@ info:
   title: Utility Bill API
   version: 1.0.0
 paths:
+  /api/docs/:
+    get:
+      operationId: getApiDocs
+      security: []
+      responses:
+        "200":
+          description: Interactive API documentation
+          content:
+            text/html:
+              schema:
+                type: string
+  /api/docs/openapi.yaml:
+    get:
+      operationId: getOpenApiSpecification
+      security: []
+      responses:
+        "200":
+          description: OpenAPI specification
+          content:
+            application/yaml:
+              schema:
+                type: string
+        "500":
+          $ref: "#/components/responses/InternalError"
   /api/health:
     get:
       operationId: getHealth
@@ -20,7 +44,7 @@ paths:
     get:
       operationId: getAuthenticatedUser
       security:
-        - bearerAuth: []
+        - authentik: [openid, profile, email]
       responses:
         "200":
           description: Authenticated user
@@ -37,7 +61,7 @@ paths:
       operationId: listLandlords
       description: Lists landlords shared by authenticated users, ordered by name.
       security:
-        - bearerAuth: []
+        - authentik: [openid, profile, email]
       responses:
         "200":
           description: Landlord list
@@ -54,7 +78,7 @@ paths:
     post:
       operationId: createLandlord
       security:
-        - bearerAuth: []
+        - authentik: [openid, profile, email]
       requestBody:
         required: true
         content:
@@ -86,10 +110,18 @@ paths:
           $ref: "#/components/responses/InternalError"
 components:
   securitySchemes:
-    bearerAuth:
-      type: http
-      scheme: bearer
-      bearerFormat: JWT
+    authentik:
+      type: oauth2
+      description: Log in with Authentik using the public client and PKCE.
+      flows:
+        authorizationCode:
+          # The documentation endpoint replaces these paths with the configured public URLs.
+          authorizationUrl: /application/o/authorize/
+          tokenUrl: /application/o/token/
+          scopes:
+            openid: Sign in with OpenID Connect
+            profile: Read your profile
+            email: Read your email address
   responses:
     Unauthorized:
       description: Missing or invalid access token

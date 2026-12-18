@@ -2,19 +2,22 @@ import cors from "cors";
 import express, { type NextFunction, type Request, type Response } from "express";
 import type { Pool } from "pg";
 import type { AuthService } from "./auth.js";
+import type { SwaggerOAuthConfig } from "./config.js";
 import { error } from "./http-errors.js";
 import { LandlordService } from "./landlord-service.js";
+import { createDocsRouter } from "./routes/docs.js";
 import { createHealthRouter } from "./routes/health.js";
 import { createLandlordsRouter } from "./routes/landlords.js";
 import { createMeRouter } from "./routes/me.js";
 import type { UserStore } from "./user-store.js";
 
-export function createApp(auth: AuthService, users: UserStore, pool: Pool, corsOrigin: string) {
+export function createApp(auth: AuthService, users: UserStore, pool: Pool, corsOrigin: string, swaggerOAuth: SwaggerOAuthConfig) {
   const app = express();
   app.disable("x-powered-by");
   app.use(cors({ origin: corsOrigin, credentials: true }));
   app.use(express.json({ limit: "100kb" }));
 
+  app.use("/api/docs", createDocsRouter(swaggerOAuth));
   app.use("/api/health", createHealthRouter(pool));
   app.use("/api/me", createMeRouter(auth, users));
   app.use("/api/landlords", createLandlordsRouter(auth, new LandlordService(pool)));

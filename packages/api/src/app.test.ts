@@ -2,6 +2,7 @@ import { errors as joseErrors } from "jose";
 import { Pool } from "pg";
 import request from "supertest";
 import { describe, expect, it, vi } from "vitest";
+import { parse } from "yaml";
 import { createApp } from "./app.js";
 import { AuthService } from "./auth.js";
 import { UserStore } from "./user-store.js";
@@ -14,7 +15,11 @@ function setup() {
   const verify = vi.spyOn(auth, "verifyBearerToken").mockResolvedValue(identity);
   const users = new UserStore(pool);
   const upsert = vi.spyOn(users, "upsertUser").mockResolvedValue();
-  const app = createApp(auth, users, pool, "http://localhost:5173");
+  const app = createApp(auth, users, pool, "http://localhost:5173", {
+    clientId: "public-client",
+    authorizationUrl: "https://login.example/authorize",
+    tokenUrl: "https://login.example/token"
+  });
   return { app, query, verify, upsert, identity };
 }
 
@@ -50,5 +55,37 @@ describe("API routes", () => {
     const response = await request(app).get("/api/unknown");
     expect(response.status).toBe(404);
     expect(response.body.error.code).toBe("NOT_FOUND");
+  });
+
+  it("serves interactive documentation and its local OpenAPI specification without authentication", async () => {
+    const { app, verify } = setup();
+    const page = await request(app).get("/api/docs/");
+    expect(page.status).toBe(200);
+    expect(page.text).toContain("swagger-ui-init.js");
+
+    const config = await request(app).get("/api/docs/swagger-ui-init.js");
+    expect(config.status).toBe(200);
+    expect(config.text).toContain('"swaggerUrl": "./openapi.yaml"');
+    expect(config.text).toContain('"validatorUrl": null');
+    expect(config.text).toContain('"persistAuthorization": false');
+    expect(config.text).toContain('"clientId": "public-client"');
+    expect(config.text).toContain('"usePkceWithAuthorizationCodeGrant": true');
+    expect(config.text).not.toContain("clientSecret");
+
+    const spec = await request(app).get("/api/docs/openapi.yaml");
+    expect(spec.status).toBe(200);
+    expect(spec.headers["content-type"]).toMatch(/application\/yaml/);
+    expect(spec.text).toContain("/api/landlords:");
+    const document = parse(spec.text);
+    expect(document.components.securitySchemes.authentik.flows.authorizationCode).toMatchObject({
+      authorizationUrl: "https://login.example/authorize",
+      tokenUrl: "https://login.example/token"
+    });
+    expect(Object.keys(document.components.securitySchemes)).toEqual(["authentik"]);
+    for (const [path, method] of [["/api/me", "get"], ["/api/landlords", "get"], ["/api/landlords", "post"]]) {
+      expect(document.paths[path][method].security).toEqual([{ authentik: ["openid", "profile", "email"] }]);
+    }
+    expect((await request(app).get("/api/docs/oauth2-redirect.html")).status).toBe(200);
+    expect(verify).not.toHaveBeenCalled();
   });
 });

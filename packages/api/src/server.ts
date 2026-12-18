@@ -18,7 +18,7 @@ const auth = new AuthService(config.oidcIssuer, config.oidcAudience, config.oidc
 const users = new UserStore(pool);
 
 await migrate(pool);
-const app = createApp(auth, users, pool, config.corsOrigin);
+const app = createApp(auth, users, pool, config.corsOrigin, config.swaggerOAuth);
 
 app.listen(config.port, () => {
   console.log(`API listening on port ${config.port}`);
