@@ -1,0 +1,83 @@
+openapi: 3.1.0
+info:
+  title: Utility Bill API
+  version: 1.0.0
+paths:
+  /api/health:
+    get:
+      operationId: getHealth
+      security: []
+      responses:
+        "200":
+          description: API and database are healthy
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiHealth"
+        "500":
+          $ref: "#/components/responses/InternalError"
+  /api/me:
+    get:
+      operationId: getAuthenticatedUser
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Authenticated user
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AuthenticatedUser"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "500":
+          $ref: "#/components/responses/InternalError"
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  responses:
+    Unauthorized:
+      description: Missing or invalid access token
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ApiError"
+    InternalError:
+      description: Unexpected server error
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ApiError"
+  schemas:
+    ApiHealth:
+      type: object
+      required: [status]
+      properties:
+        status:
+          type: string
+          const: ok
+    AuthenticatedUser:
+      type: object
+      required: [sub, name, email]
+      properties:
+        sub:
+          type: string
+        name:
+          type: string
+        email:
+          type: ["string", "null"]
+    ApiError:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: object
+          required: [code, message]
+          properties:
+            code:
+              type: string
+            message:
+              type: string

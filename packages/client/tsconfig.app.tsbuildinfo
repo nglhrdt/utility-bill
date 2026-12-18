@@ -1,0 +1,1 @@
+{"root":["./src/App.tsx","./src/main.tsx","./src/vite-env.d.ts","./src/auth/auth.ts","./src/components/AuthPage.test.tsx","./src/components/AuthPage.tsx","./src/components/ui/button.tsx","./src/components/ui/card.tsx","./src/hooks/useAuth.test.ts","./src/hooks/useAuth.ts","./src/hooks/useAuthenticatedUser.ts","./src/lib/utils.ts"],"version":"5.9.3"}

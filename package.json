@@ -1,0 +1,15 @@
+{
+  "name": "utility-bill",
+  "private": true,
+  "workspaces": [
+    "packages/shared",
+    "packages/api",
+    "packages/client"
+  ],
+  "scripts": {
+    "build": "npm run build -w @utility-bill/shared && npm run build -w @utility-bill/api && npm run build -w @utility-bill/client",
+    "test": "npm run test -w @utility-bill/shared && npm run test -w @utility-bill/api && npm run test -w @utility-bill/client",
+    "dev:api": "npm run dev -w @utility-bill/api",
+    "dev:client": "npm run dev -w @utility-bill/client"
+  }
+}
