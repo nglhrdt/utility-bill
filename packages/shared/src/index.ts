@@ -45,3 +45,26 @@ export interface Asset extends CreateAsset {
   landlordName: string;
   tenantName: string;
 }
+
+export interface BillPosition {
+  category: string;
+  amountCents: number;
+}
+
+export interface MonthlyFeeChange {
+  month: number;
+  amountCents: number;
+}
+
+export interface SaveUtilityBill {
+  positions: BillPosition[];
+  feeChanges: MonthlyFeeChange[];
+}
+
+export interface UtilityBill extends SaveUtilityBill {
+  assetId: number;
+  year: number;
+  totalCents: number;
+  paidCents: number;
+  balanceCents: number;
+}

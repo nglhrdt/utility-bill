@@ -32,13 +32,15 @@ Open `http://localhost:5173`.
 - `npm run dev:api` - run the API
 - `npm run dev:client` - run the React client
 
-The PostgreSQL integration test is opt-in. Set `TEST_DATABASE_URL` to a test database and run `npm run test -w @utility-bill/api -- src/assets.integration.test.ts`. It creates an isolated schema inside a transaction and rolls it back; the database user must be allowed to create schemas.
+The PostgreSQL integration tests are opt-in. Set `TEST_DATABASE_URL` to a test database and run `npm run test -w @utility-bill/api -- src/assets.integration.test.ts src/utility-bills.integration.test.ts`. Each creates an isolated schema inside a transaction and rolls it back; the database user must be allowed to create schemas.
 
 Use **Users** in the menu to see your own profile and the users you have added. Set your postal address there; your name and email come from Authentik. Added users are private to you, have a name, email, and postal address, and cannot sign in. Existing signed-in users may not have a postal address or an email from Authentik until those details are supplied.
 
 Use **Assets** to add and view your houses and apartments. Each asset has a postal address and distinct landlord and tenant selected from your user list, which includes your own profile. Assets are private to their creator.
 
-The API exposes `GET /api/health`, authenticated `GET /api/me`, `PUT /api/me/address`, and `GET` and `POST` on `/api/users` and `/api/assets`. Its full contract is in `packages/api/openapi.yaml`.
+Use **Utility bills** to create and edit one bill per asset and calendar year. Add named positions in EUR; names match ignoring case across years and can be reused from the suggestions. The comparison shows costs, tenant fees, and the balance (a positive amount is owed; a negative amount is a credit). Choose a from year and a to year to see their differences; missing positions count as zero. Enter the January monthly fee and any changes effective from a later month. Each amount is treated as paid for every applicable month through December; partial or missed payments are not tracked separately.
+
+The API exposes `GET /api/health`, authenticated `GET /api/me`, `PUT /api/me/address`, `GET` and `POST` on `/api/users` and `/api/assets`, and bill listing, creation, and updates under `/api/utility-bills`. Its full contract is in `packages/api/openapi.yaml`.
 
 ## shadcn/ui
 

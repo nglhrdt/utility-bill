@@ -174,7 +174,104 @@ paths:
           $ref: "#/components/responses/PayloadTooLarge"
         "500":
           $ref: "#/components/responses/InternalError"
+  /api/utility-bills/{assetId}:
+    parameters:
+      - $ref: "#/components/parameters/AssetId"
+    get:
+      operationId: listUtilityBills
+      description: Lists the signed-in user's bills for an asset, newest year first.
+      security:
+        - authentik: [openid, profile, email]
+      responses:
+        "200":
+          description: Annual bills for the asset
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/UtilityBill"
+        "400":
+          $ref: "#/components/responses/InvalidInput"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "500":
+          $ref: "#/components/responses/InternalError"
+  /api/utility-bills/{assetId}/{year}:
+    parameters:
+      - $ref: "#/components/parameters/AssetId"
+      - name: year
+        in: path
+        required: true
+        schema:
+          type: integer
+          minimum: 1900
+          maximum: 9999
+    post:
+      operationId: createUtilityBill
+      description: Creates the only bill for this asset and calendar year.
+      security:
+        - authentik: [openid, profile, email]
+      requestBody:
+        $ref: "#/components/requestBodies/SaveUtilityBill"
+      responses:
+        "201":
+          $ref: "#/components/responses/UtilityBill"
+        "400":
+          $ref: "#/components/responses/InvalidInput"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          description: A bill already exists for the asset and year
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiError"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+        "500":
+          $ref: "#/components/responses/InternalError"
+    put:
+      operationId: updateUtilityBill
+      description: Replaces positions and fee changes on an existing bill.
+      security:
+        - authentik: [openid, profile, email]
+      requestBody:
+        $ref: "#/components/requestBodies/SaveUtilityBill"
+      responses:
+        "200":
+          $ref: "#/components/responses/UtilityBill"
+        "400":
+          $ref: "#/components/responses/InvalidInput"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+        "500":
+          $ref: "#/components/responses/InternalError"
 components:
+  parameters:
+    AssetId:
+      name: assetId
+      in: path
+      required: true
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 2147483647
+  requestBodies:
+    SaveUtilityBill:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/SaveUtilityBill"
   securitySchemes:
     authentik:
       type: oauth2
@@ -189,6 +286,18 @@ components:
             profile: Read your profile
             email: Read your email address
   responses:
+    UtilityBill:
+      description: Saved annual bill
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/UtilityBill"
+    NotFound:
+      description: Asset or bill not found in the caller's data
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ApiError"
     InvalidInput:
       description: Invalid input or JSON request body
       content:
@@ -214,6 +323,68 @@ components:
           schema:
             $ref: "#/components/schemas/ApiError"
   schemas:
+    SaveUtilityBill:
+      type: object
+      additionalProperties: false
+      required: [positions, feeChanges]
+      properties:
+        positions:
+          type: array
+          maxItems: 100
+          description: Categories are trimmed and unique per bill ignoring case; matching names are compared across years.
+          items:
+            type: object
+            additionalProperties: false
+            required: [category, amountCents]
+            properties:
+              category:
+                type: string
+                minLength: 1
+                maxLength: 100
+              amountCents:
+                $ref: "#/components/schemas/AmountCents"
+        feeChanges:
+          type: array
+          minItems: 1
+          maxItems: 12
+          description: Ordered by unique month, starting at January. Each fee applies through the month before the next change, or December.
+          items:
+            type: object
+            additionalProperties: false
+            required: [month, amountCents]
+            properties:
+              month:
+                type: integer
+                minimum: 1
+                maximum: 12
+              amountCents:
+                $ref: "#/components/schemas/AmountCents"
+    AmountCents:
+      type: integer
+      minimum: 0
+      maximum: 100000000
+      description: Amount in euro cents.
+    UtilityBill:
+      type: object
+      required: [assetId, year, positions, feeChanges, totalCents, paidCents, balanceCents]
+      properties:
+        assetId:
+          type: integer
+        year:
+          type: integer
+        positions:
+          $ref: "#/components/schemas/SaveUtilityBill/properties/positions"
+        feeChanges:
+          $ref: "#/components/schemas/SaveUtilityBill/properties/feeChanges"
+        totalCents:
+          type: integer
+          description: Sum of position amounts in cents.
+        paidCents:
+          type: integer
+          description: Sum of the monthly fees for the year in cents.
+        balanceCents:
+          type: integer
+          description: Total minus fees in cents; negative is a tenant credit.
     UserReference:
       type: ["integer", "null"]
       minimum: 1

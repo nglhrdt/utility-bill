@@ -1,0 +1,89 @@
+import { Pool } from "pg";
+import request from "supertest";
+import { describe, expect, it, vi } from "vitest";
+import { createApp } from "./app.js";
+import { AuthService } from "./auth.js";
+import { UserStore } from "./user-store.js";
+
+function setup() {
+  const pool = new Pool();
+  const query = vi.spyOn(pool, "query").mockResolvedValue({ rows: [] } as never);
+  const auth = new AuthService("https://issuer.example", "client");
+  vi.spyOn(auth, "verifyBearerToken").mockResolvedValue({ sub: "alice", name: "Alice", email: null });
+  const users = new UserStore(pool);
+  vi.spyOn(users, "upsertUser").mockResolvedValue();
+  const app = createApp(auth, users, pool, "http://localhost:5173", {
+    clientId: "client", authorizationUrl: "https://issuer.example/authorize", tokenUrl: "https://issuer.example/token"
+  });
+  return { app, query };
+}
+
+const input = {
+  positions: [{ category: "Water", amountCents: 50001 }, { category: "Heating", amountCents: 100000 }],
+  feeChanges: [{ month: 1, amountCents: 10000 }, { month: 7, amountCents: 15000 }]
+};
+const row = { assetId: 7, year: 2025, ...input };
+const path = "/api/utility-bills/7/2025";
+
+describe("utility bill API", () => {
+  it("requires authentication", async () => {
+    const { app, query } = setup();
+    expect((await request(app).get("/api/utility-bills/7")).status).toBe(401);
+    expect((await request(app).post(path).send(input)).status).toBe(401);
+    expect((await request(app).put(path).send(input)).status).toBe(401);
+    expect(query).not.toHaveBeenCalled();
+  });
+
+  it("creates a bill and calculates fee changes and balance in cents", async () => {
+    const { app, query } = setup();
+    query.mockResolvedValueOnce({ rows: [row] } as never);
+    const response = await request(app).post(path).set("Authorization", "Bearer valid").send(input);
+    expect(response.status).toBe(201);
+    expect(response.body).toEqual({ ...row, totalCents: 150001, paidCents: 150000, balanceCents: 1 });
+    expect(query.mock.calls[0][1]).toEqual(["alice", 7, 2025, JSON.stringify(input.positions), JSON.stringify(input.feeChanges)]);
+  });
+
+  it("lists and updates only the authenticated user's bill", async () => {
+    const { app, query } = setup();
+    query.mockResolvedValueOnce({ rows: [{}] } as never).mockResolvedValueOnce({ rows: [row] } as never);
+    const list = await request(app).get("/api/utility-bills/7").set("Authorization", "Bearer valid");
+    expect(list.status).toBe(200);
+    expect(list.body[0].balanceCents).toBe(1);
+    expect(query.mock.calls[0][1]).toEqual(["alice", 7]);
+    expect(query.mock.calls[1][1]).toEqual(["alice", 7]);
+    query.mockResolvedValueOnce({ rows: [row] } as never);
+    expect((await request(app).put(path).set("Authorization", "Bearer valid").send(input)).status).toBe(200);
+    expect(query.mock.calls[2][1]).toEqual(["alice", 7, 2025, JSON.stringify(input.positions), JSON.stringify(input.feeChanges)]);
+  });
+
+  it("distinguishes missing assets, missing bills, and duplicate years", async () => {
+    const { app, query } = setup();
+    expect((await request(app).get("/api/utility-bills/7").set("Authorization", "Bearer valid")).status).toBe(404);
+    expect((await request(app).post(path).set("Authorization", "Bearer valid").send(input)).status).toBe(404);
+    expect((await request(app).put(path).set("Authorization", "Bearer valid").send(input)).status).toBe(404);
+    query.mockResolvedValueOnce({ rows: [] } as never).mockResolvedValueOnce({ rows: [{}] } as never);
+    expect((await request(app).post(path).set("Authorization", "Bearer valid").send(input)).status).toBe(409);
+  });
+
+  it("rejects malformed asset IDs and years", async () => {
+    const { app, query } = setup();
+    expect((await request(app).get("/api/utility-bills/1e2").set("Authorization", "Bearer valid")).status).toBe(400);
+    expect((await request(app).post("/api/utility-bills/7/2e3").set("Authorization", "Bearer valid").send(input)).status).toBe(400);
+    expect(query).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    { ...input, positions: [{ category: "Water", amountCents: 1 }, { category: " water ", amountCents: 2 }] },
+    { ...input, positions: [{ category: " ", amountCents: 1 }] },
+    { ...input, positions: [{ category: "Water", amountCents: 1.5 }] },
+    { ...input, feeChanges: [] },
+    { ...input, feeChanges: [{ month: 2, amountCents: 1 }] },
+    { ...input, feeChanges: [{ month: 1, amountCents: 1 }, { month: 1, amountCents: 2 }] },
+    { ...input, feeChanges: [{ month: 1, amountCents: 1 }, { month: 13, amountCents: 2 }] },
+    { ...input, owner: "bob" }
+  ])("rejects malformed billing input", async (invalid) => {
+    const { app, query } = setup();
+    expect((await request(app).post(path).set("Authorization", "Bearer valid").send(invalid)).status).toBe(400);
+    expect(query).not.toHaveBeenCalled();
+  });
+});

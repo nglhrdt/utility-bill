@@ -1,0 +1,59 @@
+import { randomUUID } from "node:crypto";
+import { Pool } from "pg";
+import request from "supertest";
+import { describe, expect, it, vi } from "vitest";
+import { createApp } from "./app.js";
+import { AuthService } from "./auth.js";
+import { migrate } from "./migrate.js";
+import { UserStore } from "./user-store.js";
+
+describe.skipIf(!process.env.TEST_DATABASE_URL)("utility bills PostgreSQL integration", () => {
+  it("persists, updates, compares and isolates annual bills", async () => {
+    const pool = new Pool({ connectionString: process.env.TEST_DATABASE_URL, max: 1 });
+    let started = false;
+    try {
+      await pool.query("BEGIN");
+      started = true;
+      const schema = `test_${randomUUID().replaceAll("-", "")}`;
+      await pool.query(`CREATE SCHEMA "${schema}"`);
+      await pool.query("SELECT set_config('search_path', $1, true)", [schema]);
+      await migrate(pool);
+      const auth = new AuthService("https://issuer.example", "client");
+      vi.spyOn(auth, "verifyBearerToken").mockImplementation(async (subject) => ({ sub: subject, name: subject, email: null }));
+      const app = createApp(auth, new UserStore(pool), pool, "http://localhost:5173", {
+        clientId: "client", authorizationUrl: "https://issuer.example/authorize", tokenUrl: "https://issuer.example/token"
+      });
+      const person = await request(app).post("/api/users").set("Authorization", "Bearer alice").send({
+        name: "Tenant", email: "tenant@example.com", postalAddress: "Address"
+      });
+      expect(person.status).toBe(201);
+      const asset = await request(app).post("/api/assets").set("Authorization", "Bearer alice").send({
+        type: "house", postalAddress: "Address", landlordId: null, tenantId: person.body.id
+      });
+      expect(asset.status).toBe(201);
+      const assetId = asset.body.id;
+      const input = {
+        positions: [{ category: "Water", amountCents: 50000 }],
+        feeChanges: [{ month: 1, amountCents: 2000 }, { month: 7, amountCents: 3000 }]
+      };
+      const path = `/api/utility-bills/${assetId}`;
+      const created = await request(app).post(`${path}/2025`).set("Authorization", "Bearer alice").send(input);
+      expect(created.status).toBe(201);
+      expect(created.body).toMatchObject({ totalCents: 50000, paidCents: 30000, balanceCents: 20000 });
+      expect((await request(app).post(`${path}/2025`).set("Authorization", "Bearer alice").send(input)).status).toBe(409);
+      expect((await request(app).post(`${path}/2024`).set("Authorization", "Bearer alice").send(input)).status).toBe(201);
+      const updated = { ...input, positions: [{ category: "Water", amountCents: 20000 }] };
+      expect((await request(app).put(`${path}/2025`).set("Authorization", "Bearer alice").send(updated)).body.balanceCents).toBe(-10000);
+      const listed = await request(app).get(path).set("Authorization", "Bearer alice");
+      expect(listed.body.map((bill: { year: number }) => bill.year)).toEqual([2025, 2024]);
+      expect((await request(app).get(path).set("Authorization", "Bearer bob")).status).toBe(404);
+      expect((await request(app).post(`${path}/2026`).set("Authorization", "Bearer bob").send(input)).status).toBe(404);
+      expect((await request(app).put(`${path}/2025`).set("Authorization", "Bearer bob").send(input)).status).toBe(404);
+      await migrate(pool);
+      expect((await request(app).get(path).set("Authorization", "Bearer alice")).body).toHaveLength(2);
+    } finally {
+      if (started) await pool.query("ROLLBACK");
+      await pool.end();
+    }
+  });
+});

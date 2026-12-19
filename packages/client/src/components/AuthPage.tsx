@@ -6,6 +6,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "./ui/card";
 import { Sheet, SheetClose, SheetContent, SheetTitle, SheetTrigger } from "./ui/sheet";
 import { UsersPage } from "./UsersPage";
 import { AssetsPage } from "./AssetsPage";
+import { UtilityBillsPage } from "./UtilityBillsPage";
 
 interface AuthPageProps {
   user: AuthenticatedUser | undefined;
@@ -84,6 +85,7 @@ function SignedInPage({ user, onLogout, accessToken }: { user: AuthenticatedUser
     <nav className="main-nav" aria-label="Main navigation">
       <a href="/users" aria-current={path === "/users" ? "page" : undefined} onClick={(event) => navigate(event, "/users")}>Users</a>
       <a href="/assets" aria-current={path === "/assets" ? "page" : undefined} onClick={(event) => navigate(event, "/assets")}>Assets</a>
+      <a href="/utility-bills" aria-current={path === "/utility-bills" ? "page" : undefined} onClick={(event) => navigate(event, "/utility-bills")}>Utility bills</a>
     </nav>
   );
 
@@ -129,9 +131,10 @@ function SignedInPage({ user, onLogout, accessToken }: { user: AuthenticatedUser
           {logoutContent}
         </Button>
       </aside>
-      <main className={(path === "/users" || path === "/assets") && accessToken ? "app-main" : "center app-main"}>
+      <main className={(path === "/users" || path === "/assets" || path === "/utility-bills") && accessToken ? "app-main" : "center app-main"}>
         {path === "/users" && accessToken ? <UsersPage accessToken={accessToken} /> :
-          path === "/assets" && accessToken ? <AssetsPage accessToken={accessToken} /> : <Card className="w-full max-w-md">
+          path === "/assets" && accessToken ? <AssetsPage accessToken={accessToken} /> :
+          path === "/utility-bills" && accessToken ? <UtilityBillsPage accessToken={accessToken} /> : <Card className="w-full max-w-md">
           <CardHeader><CardTitle>Signed in</CardTitle></CardHeader>
           <CardContent><p className="text-muted">{user.name}</p></CardContent>
         </Card>}

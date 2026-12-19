@@ -1,0 +1,151 @@
+import "@testing-library/jest-dom/vitest";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { UtilityBillsPage } from "./UtilityBillsPage";
+
+const asset = { id: 7, type: "house", postalAddress: "1 Main St", landlordId: null, tenantId: 1, landlordName: "Alice", tenantName: "Bob" };
+const bills = [
+  { assetId: 7, year: 2025, positions: [{ category: "Water", amountCents: 50000 }], feeChanges: [{ month: 1, amountCents: 1000 }], totalCents: 50000, paidCents: 12000, balanceCents: 38000 },
+  { assetId: 7, year: 2024, positions: [{ category: "water", amountCents: 40000 }], feeChanges: [{ month: 1, amountCents: 1000 }], totalCents: 40000, paidCents: 12000, balanceCents: 28000 }
+];
+
+function renderPage() {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
+  render(<QueryClientProvider client={client}><UtilityBillsPage accessToken="token" /></QueryClientProvider>);
+}
+
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
+
+describe("UtilityBillsPage", () => {
+  it("compares category amounts across years and edits a fee change", async () => {
+    const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
+      if (url === "/api/assets") return new Response(JSON.stringify([asset]));
+      if (init?.method === "PUT") return new Response(JSON.stringify(bills[0]));
+      return new Response(JSON.stringify(bills));
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    renderPage();
+    fireEvent.change(await screen.findByLabelText("Asset"), { target: { value: "7" } });
+    const row = (await screen.findByRole("rowheader", { name: "Water" })).closest("tr");
+    expect(row).not.toBeNull();
+    expect(within(row!).getByText("€500.00")).toBeInTheDocument();
+    expect(within(row!).getByText("€400.00")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Edit 2025" }));
+    fireEvent.click(screen.getByRole("button", { name: "Add fee change" }));
+    fireEvent.change(screen.getByLabelText("Fee 2 starting month"), { target: { value: "7" } });
+    fireEvent.change(screen.getByLabelText("Fee 2 per month (EUR)"), { target: { value: "15.25" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledWith("/api/utility-bills/7/2025", expect.objectContaining({
+      method: "PUT",
+      body: JSON.stringify({ positions: bills[0].positions, feeChanges: [{ month: 1, amountCents: 1000 }, { month: 7, amountCents: 1525 }] })
+    })));
+    expect(await screen.findByRole("heading", { name: "Add utility bill" })).toBeInTheDocument();
+  });
+
+  it("compares chosen years, treating missing positions as zero", async () => {
+    const comparisonBills = [
+      { ...bills[0], positions: [{ category: "Water", amountCents: 50001 }, { category: "Heating", amountCents: 20000 }], totalCents: 70001, balanceCents: 58001 },
+      bills[1],
+      { ...bills[1], year: 2020, positions: [{ category: "WATER", amountCents: 70000 }, { category: "Waste", amountCents: 3000 }], totalCents: 73000, paidCents: 18000, balanceCents: 55000 }
+    ];
+    vi.stubGlobal("fetch", vi.fn(async (url: string) => new Response(JSON.stringify(url === "/api/assets" ? [asset] : comparisonBills))));
+    renderPage();
+    fireEvent.change(await screen.findByLabelText("Asset"), { target: { value: "7" } });
+    expect(await screen.findByRole("columnheader", { name: "Difference (2025 − 2024)" })).toBeInTheDocument();
+    const from = screen.getByLabelText("From year");
+    const to = screen.getByLabelText("To year");
+    fireEvent.change(from, { target: { value: "2020" } });
+    expect(screen.getByRole("columnheader", { name: "Difference (2025 − 2020)" })).toBeInTheDocument();
+    expect(within(screen.getByRole("rowheader", { name: "Water" }).closest("tr")!).getByText("-€199.99")).toBeInTheDocument();
+    expect(within(screen.getByRole("rowheader", { name: "Heating" }).closest("tr")!).getByText("+€200.00")).toBeInTheDocument();
+    expect(within(screen.getByRole("rowheader", { name: "Waste" }).closest("tr")!).getByText("-€30.00")).toBeInTheDocument();
+    expect(within(screen.getByRole("rowheader", { name: "Total costs" }).closest("tr")!).getByText("-€29.99")).toBeInTheDocument();
+    expect(within(screen.getByRole("rowheader", { name: "Tenant fees" }).closest("tr")!).getByText("-€60.00")).toBeInTheDocument();
+    expect(within(screen.getByRole("rowheader", { name: "Balance (costs − fees)" }).closest("tr")!).getByText("+€30.01")).toBeInTheDocument();
+    fireEvent.change(to, { target: { value: "2020" } });
+    expect(screen.getByRole("columnheader", { name: "Difference (2020 − 2020)" })).toBeInTheDocument();
+    expect(within(screen.getByRole("rowheader", { name: "Water" }).closest("tr")!).getByText("€0.00")).toBeInTheDocument();
+  });
+
+  it("explains that another bill is needed for a difference", async () => {
+    vi.stubGlobal("fetch", vi.fn(async (url: string) => new Response(JSON.stringify(url === "/api/assets" ? [asset] : [bills[0]]))));
+    renderPage();
+    fireEvent.change(await screen.findByLabelText("Asset"), { target: { value: "7" } });
+    expect(await screen.findByText("Add another year's bill to compare differences.")).toBeInTheDocument();
+    expect(screen.queryByLabelText("From year")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Edit 2025" })).toBeInTheDocument();
+  });
+
+  it("reports duplicate years", async () => {
+    const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
+      if (url === "/api/assets") return new Response(JSON.stringify([asset]));
+      if (init?.method === "POST") return new Response(null, { status: 409 });
+      return new Response(JSON.stringify([]));
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    renderPage();
+    fireEvent.change(await screen.findByLabelText("Asset"), { target: { value: "7" } });
+    expect(await screen.findByText("No utility bills have been added for this asset.")).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText("Year"), { target: { value: "2025" } });
+    fireEvent.change(screen.getByLabelText("Fee 1 per month (EUR)"), { target: { value: "10" } });
+    fireEvent.click(screen.getByRole("button", { name: "Create bill" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("already exists");
+  });
+
+  it("creates a bill with positions and changes effective from a later month", async () => {
+    const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
+      if (url === "/api/assets") return new Response(JSON.stringify([asset]));
+      if (init?.method === "POST") return new Response(JSON.stringify(bills[0]), { status: 201 });
+      return new Response(JSON.stringify([]));
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    renderPage();
+    fireEvent.change(await screen.findByLabelText("Asset"), { target: { value: "7" } });
+    await screen.findByText("No utility bills have been added for this asset.");
+    fireEvent.change(screen.getByLabelText("Year"), { target: { value: "2025" } });
+    fireEvent.click(screen.getByRole("button", { name: "Add position" }));
+    fireEvent.change(screen.getByLabelText("Position 1 category"), { target: { value: "Water" } });
+    fireEvent.change(screen.getByLabelText("Position 1 amount (EUR)"), { target: { value: "500.01" } });
+    fireEvent.change(screen.getByLabelText("Fee 1 per month (EUR)"), { target: { value: "10" } });
+    fireEvent.click(screen.getByRole("button", { name: "Add fee change" }));
+    fireEvent.change(screen.getByLabelText("Fee 2 starting month"), { target: { value: "7" } });
+    fireEvent.change(screen.getByLabelText("Fee 2 per month (EUR)"), { target: { value: "15.25" } });
+    fireEvent.click(screen.getByRole("button", { name: "Create bill" }));
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledWith("/api/utility-bills/7/2025", expect.objectContaining({
+      method: "POST",
+      body: JSON.stringify({ positions: [{ category: "Water", amountCents: 50001 }], feeChanges: [{ month: 1, amountCents: 1000 }, { month: 7, amountCents: 1525 }] })
+    })));
+  });
+
+  it("rejects duplicate categories without submitting", async () => {
+    const fetchMock = vi.fn(async (url: string) => new Response(JSON.stringify(url === "/api/assets" ? [asset] : [])));
+    vi.stubGlobal("fetch", fetchMock);
+    renderPage();
+    fireEvent.change(await screen.findByLabelText("Asset"), { target: { value: "7" } });
+    await screen.findByText("No utility bills have been added for this asset.");
+    fireEvent.change(screen.getByLabelText("Fee 1 per month (EUR)"), { target: { value: "0" } });
+    fireEvent.click(screen.getByRole("button", { name: "Add position" }));
+    fireEvent.click(screen.getByRole("button", { name: "Add position" }));
+    fireEvent.change(screen.getByLabelText("Position 1 category"), { target: { value: "Water" } });
+    fireEvent.change(screen.getByLabelText("Position 1 amount (EUR)"), { target: { value: "5" } });
+    fireEvent.change(screen.getByLabelText("Position 2 category"), { target: { value: "water" } });
+    fireEvent.change(screen.getByLabelText("Position 2 amount (EUR)"), { target: { value: "5" } });
+    fireEvent.click(screen.getByRole("button", { name: "Create bill" }));
+    expect(screen.getByRole("alert")).toHaveTextContent("unique position names");
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it("reports when bills cannot be loaded", async () => {
+    vi.stubGlobal("fetch", vi.fn(async (url: string) => url === "/api/assets"
+      ? new Response(JSON.stringify([asset]))
+      : new Response(null, { status: 500 })));
+    renderPage();
+    fireEvent.change(await screen.findByLabelText("Asset"), { target: { value: "7" } });
+    expect(await screen.findByRole("alert")).toHaveTextContent("Unable to load bills");
+    expect(screen.queryByRole("button", { name: "Create bill" })).not.toBeInTheDocument();
+  });
+});
