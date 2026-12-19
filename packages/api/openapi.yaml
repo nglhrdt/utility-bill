@@ -129,6 +129,51 @@ paths:
           $ref: "#/components/responses/PayloadTooLarge"
         "500":
           $ref: "#/components/responses/InternalError"
+  /api/assets:
+    get:
+      operationId: listAssets
+      description: Lists assets created by the signed-in user.
+      security:
+        - authentik: [openid, profile, email]
+      responses:
+        "200":
+          description: Private asset list
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Asset"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "500":
+          $ref: "#/components/responses/InternalError"
+    post:
+      operationId: createAsset
+      description: Creates an asset with distinct landlord and tenant from the signed-in user's list.
+      security:
+        - authentik: [openid, profile, email]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateAsset"
+      responses:
+        "201":
+          description: Asset created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Asset"
+        "400":
+          $ref: "#/components/responses/InvalidInput"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+        "500":
+          $ref: "#/components/responses/InternalError"
 components:
   securitySchemes:
     authentik:
@@ -169,6 +214,45 @@ components:
           schema:
             $ref: "#/components/schemas/ApiError"
   schemas:
+    UserReference:
+      type: ["integer", "null"]
+      minimum: 1
+      maximum: 2147483647
+      description: User ID from the caller's user list; null refers to the signed-in user.
+    CreateAsset:
+      type: object
+      additionalProperties: false
+      required: [type, postalAddress, landlordId, tenantId]
+      description: Landlord and tenant must be different users in the caller's user list.
+      properties:
+        type:
+          type: string
+          enum: [house, apartment]
+        postalAddress:
+          $ref: "#/components/schemas/PostalAddress"
+        landlordId:
+          $ref: "#/components/schemas/UserReference"
+        tenantId:
+          $ref: "#/components/schemas/UserReference"
+    Asset:
+      type: object
+      required: [id, type, postalAddress, landlordId, tenantId, landlordName, tenantName]
+      properties:
+        id:
+          type: integer
+        type:
+          type: string
+          enum: [house, apartment]
+        postalAddress:
+          type: string
+        landlordId:
+          $ref: "#/components/schemas/UserReference"
+        tenantId:
+          $ref: "#/components/schemas/UserReference"
+        landlordName:
+          type: string
+        tenantName:
+          type: string
     PostalAddress:
       type: string
       minLength: 1

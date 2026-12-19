@@ -32,3 +32,16 @@ export interface UserListEntry {
 export interface UpdatePostalAddress {
   postalAddress: string;
 }
+
+export interface CreateAsset {
+  type: "house" | "apartment";
+  postalAddress: string;
+  landlordId: number | null;
+  tenantId: number | null;
+}
+
+export interface Asset extends CreateAsset {
+  id: number;
+  landlordName: string;
+  tenantName: string;
+}

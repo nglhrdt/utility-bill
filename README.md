@@ -32,9 +32,17 @@ Open `http://localhost:5173`.
 - `npm run dev:api` - run the API
 - `npm run dev:client` - run the React client
 
+The PostgreSQL integration test is opt-in. Set `TEST_DATABASE_URL` to a test database and run `npm run test -w @utility-bill/api -- src/assets.integration.test.ts`. It creates an isolated schema inside a transaction and rolls it back; the database user must be allowed to create schemas.
+
 Use **Users** in the menu to see your own profile and the users you have added. Set your postal address there; your name and email come from Authentik. Added users are private to you, have a name, email, and postal address, and cannot sign in. Existing signed-in users may not have a postal address or an email from Authentik until those details are supplied.
 
-The API exposes `GET /api/health`, authenticated `GET /api/me`, `PUT /api/me/address`, and `GET` and `POST /api/users`. Its full contract is in `packages/api/openapi.yaml`.
+Use **Assets** to add and view your houses and apartments. Each asset has a postal address and distinct landlord and tenant selected from your user list, which includes your own profile. Assets are private to their creator.
+
+The API exposes `GET /api/health`, authenticated `GET /api/me`, `PUT /api/me/address`, and `GET` and `POST` on `/api/users` and `/api/assets`. Its full contract is in `packages/api/openapi.yaml`.
+
+## shadcn/ui
+
+The client uses the Radix shadcn/ui configuration in `packages/client/components.json`. Run the CLI from the repository root with `npx shadcn@latest add <component> --cwd packages/client`. Tailwind's preflight reset is intentionally omitted to preserve the existing application styles. VS Code's shadcn MCP server is configured to run in the client package; start it from the MCP servers view when needed.
 
 ## Interactive API documentation
 

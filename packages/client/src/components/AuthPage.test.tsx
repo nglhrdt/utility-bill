@@ -95,6 +95,32 @@ describe("AuthPage", () => {
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
   });
 
+  it("opens assets from the menu and supports browser history", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockImplementation(async (url: string) => new Response(JSON.stringify(
+      url === "/api/users" ? [{ id: null, name: "Ada", email: null, postalAddress: null, isSelf: true }] : []
+    ))));
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(<QueryClientProvider client={client}><AuthPage
+      user={{ sub: "1", name: "Ada", email: null }}
+      accessToken="token"
+      loading={false}
+      error={false}
+      signedOut={false}
+      onLogin={vi.fn()}
+      onLogout={vi.fn()}
+    /></QueryClientProvider>);
+    fireEvent.click(screen.getByRole("button", { name: "Open menu" }));
+    fireEvent.click(within(screen.getByRole("dialog", { name: "Menu" })).getByRole("link", { name: "Assets" }));
+    expect(await screen.findByText("No assets have been added yet.")).toBeInTheDocument();
+    expect(window.location.pathname).toBe("/assets");
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    act(() => {
+      window.history.replaceState({}, "", "/");
+      window.dispatchEvent(new PopStateEvent("popstate"));
+    });
+    expect(screen.getByRole("heading", { name: "Signed in" })).toBeInTheDocument();
+  });
+
   it("closes the mobile drawer when the viewport becomes desktop-sized", async () => {
     render(<AuthPage
       user={{ sub: "1", name: "Ada", email: "ada@example.com" }}

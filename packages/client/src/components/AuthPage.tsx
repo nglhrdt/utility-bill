@@ -5,6 +5,7 @@ import { Button } from "./ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "./ui/card";
 import { Sheet, SheetClose, SheetContent, SheetTitle, SheetTrigger } from "./ui/sheet";
 import { UsersPage } from "./UsersPage";
+import { AssetsPage } from "./AssetsPage";
 
 interface AuthPageProps {
   user: AuthenticatedUser | undefined;
@@ -71,17 +72,18 @@ function SignedInPage({ user, onLogout, accessToken }: { user: AuthenticatedUser
     return () => desktop.removeEventListener("change", closeOnDesktop);
   }, [menuOpen]);
 
-  function navigateUsers(event: MouseEvent<HTMLAnchorElement>) {
+  function navigate(event: MouseEvent<HTMLAnchorElement>, destination: string) {
     if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
     event.preventDefault();
-    window.history.pushState({}, "", "/users");
-    setPath("/users");
+    window.history.pushState({}, "", destination);
+    setPath(destination);
     setMenuOpen(false);
   }
 
   const navigation = accessToken && (
     <nav className="main-nav" aria-label="Main navigation">
-      <a href="/users" aria-current={path === "/users" ? "page" : undefined} onClick={navigateUsers}>Users</a>
+      <a href="/users" aria-current={path === "/users" ? "page" : undefined} onClick={(event) => navigate(event, "/users")}>Users</a>
+      <a href="/assets" aria-current={path === "/assets" ? "page" : undefined} onClick={(event) => navigate(event, "/assets")}>Assets</a>
     </nav>
   );
 
@@ -127,8 +129,9 @@ function SignedInPage({ user, onLogout, accessToken }: { user: AuthenticatedUser
           {logoutContent}
         </Button>
       </aside>
-      <main className={path === "/users" && accessToken ? "app-main" : "center app-main"}>
-        {path === "/users" && accessToken ? <UsersPage accessToken={accessToken} /> : <Card className="w-full max-w-md">
+      <main className={(path === "/users" || path === "/assets") && accessToken ? "app-main" : "center app-main"}>
+        {path === "/users" && accessToken ? <UsersPage accessToken={accessToken} /> :
+          path === "/assets" && accessToken ? <AssetsPage accessToken={accessToken} /> : <Card className="w-full max-w-md">
           <CardHeader><CardTitle>Signed in</CardTitle></CardHeader>
           <CardContent><p className="text-muted">{user.name}</p></CardContent>
         </Card>}

@@ -1,0 +1,12 @@
+{
+  "servers": {
+    "shadcn": {
+      "command": "npx",
+      "cwd": "${workspaceFolder}/packages/client",
+      "args": [
+        "shadcn@latest",
+        "mcp"
+      ]
+    }
+  }
+}

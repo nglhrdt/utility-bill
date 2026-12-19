@@ -4,6 +4,8 @@ import type { Pool } from "pg";
 import type { AuthService } from "./auth.js";
 import type { SwaggerOAuthConfig } from "./config.js";
 import { error } from "./http-errors.js";
+import { AssetService } from "./asset-service.js";
+import { createAssetsRouter } from "./routes/assets.js";
 import { createDocsRouter } from "./routes/docs.js";
 import { createHealthRouter } from "./routes/health.js";
 import { createMeRouter } from "./routes/me.js";
@@ -20,6 +22,7 @@ export function createApp(auth: AuthService, users: UserStore, pool: Pool, corsO
   app.use("/api/health", createHealthRouter(pool));
   app.use("/api/me", createMeRouter(auth, users));
   app.use("/api/users", createUsersRouter(auth, users));
+  app.use("/api/assets", createAssetsRouter(auth, users, new AssetService(pool)));
 
   app.use((_req, res) => {
     res.status(404).json(error("NOT_FOUND", "Endpoint not found"));

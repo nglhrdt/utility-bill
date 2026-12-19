@@ -81,7 +81,7 @@ describe("API routes", () => {
       tokenUrl: "https://login.example/token"
     });
     expect(Object.keys(document.components.securitySchemes)).toEqual(["authentik"]);
-    for (const [path, method] of [["/api/me", "get"], ["/api/me/address", "put"], ["/api/users", "get"], ["/api/users", "post"]]) {
+    for (const [path, method] of [["/api/me", "get"], ["/api/me/address", "put"], ["/api/users", "get"], ["/api/users", "post"], ["/api/assets", "get"], ["/api/assets", "post"]]) {
       expect(document.paths[path][method].security).toEqual([{ authentik: ["openid", "profile", "email"] }]);
     }
     expect((await request(app).get("/api/docs/oauth2-redirect.html")).status).toBe(200);
