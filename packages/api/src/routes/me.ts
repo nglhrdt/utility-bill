@@ -1,30 +1,27 @@
-import { Router } from "express";
-import type { AuthenticatedUser } from "@utility-bill/shared";
-import type { AuthService } from "../auth.js";
-import { error, isInvalidToken } from "../http-errors.js";
+import type { Response } from "express";
+import { z } from "zod";
+import type { AuthService, VerifiedIdentity } from "../auth.js";
+import { error } from "../http-errors.js";
 import type { UserStore } from "../user-store.js";
+import { createAuthenticatedRouter } from "./authenticated.js";
 
 export function createMeRouter(auth: AuthService, users: UserStore) {
-  const router = Router();
+  const router = createAuthenticatedRouter(auth, users);
 
-  router.get("/", async (req, res, next) => {
-    try {
-      const authorization = req.header("authorization");
-      if (!authorization?.startsWith("Bearer ")) {
-        res.status(401).json(error("UNAUTHORIZED", "Authentication required"));
-        return;
-      }
-      const identity = await auth.verifyBearerToken(authorization.slice("Bearer ".length));
-      await users.upsertUser(identity);
-      const body: AuthenticatedUser = identity;
-      res.json(body);
-    } catch (cause) {
-      if (isInvalidToken(cause)) {
-        res.status(401).json(error("UNAUTHORIZED", "Invalid or expired access token"));
-        return;
-      }
-      next(cause);
+  router.get("/", (_req, res: Response<unknown, { identity: VerifiedIdentity }>) => {
+    res.json(res.locals.identity);
+  });
+
+  router.put("/address", async (req, res: Response<unknown, { identity: VerifiedIdentity }>) => {
+    const parsed = z.strictObject({
+      postalAddress: z.string().trim().min(1).max(2000)
+    }).safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json(error("INVALID_INPUT", "A postal address is required"));
+      return;
     }
+    await users.updatePostalAddress(res.locals.identity.sub, parsed.data.postalAddress);
+    res.status(204).end();
   });
 
   return router;

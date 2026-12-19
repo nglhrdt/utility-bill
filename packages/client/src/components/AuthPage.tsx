@@ -4,7 +4,7 @@ import type { AuthenticatedUser } from "@utility-bill/shared";
 import { Button } from "./ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "./ui/card";
 import { Sheet, SheetClose, SheetContent, SheetTitle, SheetTrigger } from "./ui/sheet";
-import { AddLandlordPage, LandlordListPage } from "./LandlordPages";
+import { UsersPage } from "./UsersPage";
 
 interface AuthPageProps {
   user: AuthenticatedUser | undefined;
@@ -71,22 +71,17 @@ function SignedInPage({ user, onLogout, accessToken }: { user: AuthenticatedUser
     return () => desktop.removeEventListener("change", closeOnDesktop);
   }, [menuOpen]);
 
-  function navigate(to: string) {
-    window.history.pushState({}, "", to);
-    setPath(to);
+  function navigateUsers(event: MouseEvent<HTMLAnchorElement>) {
+    if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    event.preventDefault();
+    window.history.pushState({}, "", "/users");
+    setPath("/users");
     setMenuOpen(false);
   }
 
-  function navigateLink(event: MouseEvent<HTMLAnchorElement>, to: string) {
-    if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
-    event.preventDefault();
-    navigate(to);
-  }
-
-  const navigation = (
+  const navigation = accessToken && (
     <nav className="main-nav" aria-label="Main navigation">
-      <a href="/landlords" aria-current={path === "/landlords" ? "page" : undefined} onClick={(event) => navigateLink(event, "/landlords")}>Landlords</a>
-      <a href="/landlords/new" aria-current={path === "/landlords/new" ? "page" : undefined} onClick={(event) => navigateLink(event, "/landlords/new")}>Add landlord</a>
+      <a href="/users" aria-current={path === "/users" ? "page" : undefined} onClick={navigateUsers}>Users</a>
     </nav>
   );
 
@@ -132,13 +127,11 @@ function SignedInPage({ user, onLogout, accessToken }: { user: AuthenticatedUser
           {logoutContent}
         </Button>
       </aside>
-      <main className={path === "/" ? "center app-main" : "app-main"}>
-        {path === "/landlords" && accessToken ? <LandlordListPage accessToken={accessToken} /> :
-          path === "/landlords/new" && accessToken ? <AddLandlordPage accessToken={accessToken} onCreated={() => navigate("/landlords")} /> :
-            <Card className="w-full max-w-md">
-              <CardHeader><CardTitle>Signed in</CardTitle></CardHeader>
-              <CardContent><p className="text-muted">{user.name}</p></CardContent>
-            </Card>}
+      <main className={path === "/users" && accessToken ? "app-main" : "center app-main"}>
+        {path === "/users" && accessToken ? <UsersPage accessToken={accessToken} /> : <Card className="w-full max-w-md">
+          <CardHeader><CardTitle>Signed in</CardTitle></CardHeader>
+          <CardContent><p className="text-muted">{user.name}</p></CardContent>
+        </Card>}
       </main>
     </div>
   );

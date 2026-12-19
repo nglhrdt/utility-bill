@@ -183,7 +183,7 @@ body {
   padding: 5rem 1.5rem 2rem;
 }
 
-.landlord-grid {
+.users-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr));
   gap: 1rem;
@@ -194,24 +194,20 @@ body {
   overflow-wrap: anywhere;
 }
 
-.landlord-form,
-.landlord-form label {
+.add-user-card {
+  margin-top: 1.5rem;
+  max-width: 35rem;
+}
+
+.user-form {
   display: flex;
   flex-direction: column;
+  align-items: flex-start;
   gap: 0.5rem;
 }
 
-.landlord-form {
-  gap: 1rem;
-  align-items: flex-start;
-}
-
-.landlord-form label {
-  width: 100%;
-}
-
-.landlord-form input,
-.landlord-form textarea {
+.user-form input,
+.user-form textarea {
   width: 100%;
   padding: 0.625rem;
   border: 1px solid var(--border);
@@ -221,10 +217,15 @@ body {
   font: inherit;
 }
 
-.landlord-form button:disabled {
+.user-form button {
+  margin-top: 0.5rem;
+}
+
+.user-form button:disabled {
   opacity: 0.6;
   cursor: wait;
 }
+
 
 .sheet-overlay {
   position: fixed;

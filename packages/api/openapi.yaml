@@ -56,27 +56,10 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "500":
           $ref: "#/components/responses/InternalError"
-  /api/landlords:
-    get:
-      operationId: listLandlords
-      description: Lists landlords shared by authenticated users, ordered by name.
-      security:
-        - authentik: [openid, profile, email]
-      responses:
-        "200":
-          description: Landlord list
-          content:
-            application/json:
-              schema:
-                type: array
-                items:
-                  $ref: "#/components/schemas/Landlord"
-        "401":
-          $ref: "#/components/responses/Unauthorized"
-        "500":
-          $ref: "#/components/responses/InternalError"
-    post:
-      operationId: createLandlord
+  /api/me/address:
+    put:
+      operationId: updateMyPostalAddress
+      description: Sets the signed-in user's application postal address.
       security:
         - authentik: [openid, profile, email]
       requestBody:
@@ -84,28 +67,66 @@ paths:
         content:
           application/json:
             schema:
-              $ref: "#/components/schemas/CreateLandlord"
+              type: object
+              additionalProperties: false
+              required: [postalAddress]
+              properties:
+                postalAddress:
+                  $ref: "#/components/schemas/PostalAddress"
       responses:
-        "201":
-          description: Landlord created
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Landlord"
+        "204":
+          description: Address updated
         "400":
-          description: Invalid landlord details or JSON
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ApiError"
+          $ref: "#/components/responses/InvalidInput"
         "401":
           $ref: "#/components/responses/Unauthorized"
         "413":
-          description: Request body exceeds 100 KB
+          $ref: "#/components/responses/PayloadTooLarge"
+        "500":
+          $ref: "#/components/responses/InternalError"
+  /api/users:
+    get:
+      operationId: listUsers
+      description: Lists the signed-in user and people they have personally added.
+      security:
+        - authentik: [openid, profile, email]
+      responses:
+        "200":
+          description: Private user list
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/ApiError"
+                type: array
+                items:
+                  $ref: "#/components/schemas/UserListEntry"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "500":
+          $ref: "#/components/responses/InternalError"
+    post:
+      operationId: createUser
+      description: Adds a private application record; does not create an Authentik account.
+      security:
+        - authentik: [openid, profile, email]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateUser"
+      responses:
+        "201":
+          description: User record created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UserListEntry"
+        "400":
+          $ref: "#/components/responses/InvalidInput"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
         "500":
           $ref: "#/components/responses/InternalError"
 components:
@@ -123,6 +144,18 @@ components:
             profile: Read your profile
             email: Read your email address
   responses:
+    InvalidInput:
+      description: Invalid input or JSON request body
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ApiError"
+    PayloadTooLarge:
+      description: Request body exceeds 100 KB
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ApiError"
     Unauthorized:
       description: Missing or invalid access token
       content:
@@ -136,6 +169,45 @@ components:
           schema:
             $ref: "#/components/schemas/ApiError"
   schemas:
+    PostalAddress:
+      type: string
+      minLength: 1
+      maxLength: 2000
+      description: Multiline address; leading and trailing whitespace is removed and it must not be blank.
+    CreateUser:
+      type: object
+      additionalProperties: false
+      required: [name, email, postalAddress]
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 200
+          description: Leading and trailing whitespace is removed and it must not be blank.
+        email:
+          type: string
+          format: email
+          maxLength: 254
+          description: Leading and trailing whitespace is removed.
+        postalAddress:
+          $ref: "#/components/schemas/PostalAddress"
+    UserListEntry:
+      type: object
+      required: [id, name, email, postalAddress, isSelf]
+      properties:
+        id:
+          type: ["integer", "null"]
+          description: Null for the signed-in user.
+        name:
+          type: string
+        email:
+          type: ["string", "null"]
+          description: Null when Authentik does not supply an email.
+        postalAddress:
+          type: ["string", "null"]
+          description: Null until the signed-in user sets an address.
+        isSelf:
+          type: boolean
     ApiHealth:
       type: object
       required: [status]
@@ -153,38 +225,6 @@ components:
           type: string
         email:
           type: ["string", "null"]
-    CreateLandlord:
-      type: object
-      additionalProperties: false
-      required: [name, email, postalAddress]
-      properties:
-        name:
-          type: string
-          minLength: 1
-          maxLength: 200
-          description: Leading and trailing whitespace is removed; must not be blank.
-        email:
-          type: string
-          format: email
-          maxLength: 254
-          description: Leading and trailing whitespace is removed.
-        postalAddress:
-          type: string
-          minLength: 1
-          maxLength: 2000
-          description: Multiline address; leading and trailing whitespace is removed; must not be blank.
-    Landlord:
-      type: object
-      required: [id, name, email, postalAddress]
-      properties:
-        id:
-          type: integer
-        name:
-          $ref: "#/components/schemas/CreateLandlord/properties/name"
-        email:
-          $ref: "#/components/schemas/CreateLandlord/properties/email"
-        postalAddress:
-          $ref: "#/components/schemas/CreateLandlord/properties/postalAddress"
     ApiError:
       type: object
       required: [error]

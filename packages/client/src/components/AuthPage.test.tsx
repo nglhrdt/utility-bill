@@ -74,8 +74,10 @@ describe("AuthPage", () => {
     expect(onLogout).toHaveBeenCalledOnce();
   });
 
-  it("navigates between landlord pages from the menu and supports browser history", async () => {
-    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response("[]")));
+  it("opens the private user list from the mobile menu", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(JSON.stringify([
+      { id: null, name: "Ada", email: "ada@example.com", postalAddress: null, isSelf: true }
+    ]))));
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     render(<QueryClientProvider client={client}><AuthPage
       user={{ sub: "1", name: "Ada", email: "ada@example.com" }}
@@ -86,33 +88,10 @@ describe("AuthPage", () => {
       onLogin={vi.fn()}
       onLogout={vi.fn()}
     /></QueryClientProvider>);
-    const nav = within(screen.getByRole("complementary", { name: "Menu" })).getByRole("navigation");
-    fireEvent.click(within(nav).getByRole("link", { name: "Landlords" }));
-    expect(await screen.findByText(/No landlords/)).toBeInTheDocument();
-    expect(window.location.pathname).toBe("/landlords");
-    fireEvent.click(within(nav).getByRole("link", { name: "Add landlord" }));
-    expect(screen.getByRole("heading", { name: "Add landlord" })).toBeInTheDocument();
-    act(() => {
-      window.history.replaceState({}, "", "/landlords");
-      window.dispatchEvent(new PopStateEvent("popstate"));
-    });
-    expect(screen.getByRole("heading", { name: "Landlords" })).toBeInTheDocument();
-  });
-
-  it("navigates from the mobile menu and closes it", async () => {
-    const client = new QueryClient();
-    render(<QueryClientProvider client={client}><AuthPage
-      user={{ sub: "1", name: "Ada", email: null }}
-      accessToken="token"
-      loading={false}
-      error={false}
-      signedOut={false}
-      onLogin={vi.fn()}
-      onLogout={vi.fn()}
-    /></QueryClientProvider>);
     fireEvent.click(screen.getByRole("button", { name: "Open menu" }));
-    fireEvent.click(within(screen.getByRole("dialog", { name: "Menu" })).getByRole("link", { name: "Add landlord" }));
-    expect(screen.getByRole("heading", { name: "Add landlord" })).toBeInTheDocument();
+    fireEvent.click(within(screen.getByRole("dialog", { name: "Menu" })).getByRole("link", { name: "Users" }));
+    expect(await screen.findByText("Ada (you)")).toBeInTheDocument();
+    expect(window.location.pathname).toBe("/users");
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
   });
 

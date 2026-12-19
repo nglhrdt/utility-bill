@@ -15,12 +15,20 @@ export interface ApiHealth {
   status: "ok";
 }
 
-export interface CreateLandlord {
+export interface CreateUser {
   name: string;
   email: string;
   postalAddress: string;
 }
 
-export interface Landlord extends CreateLandlord {
-  id: number;
+export interface UserListEntry {
+  id: number | null;
+  name: string;
+  email: string | null;
+  postalAddress: string | null;
+  isSelf: boolean;
+}
+
+export interface UpdatePostalAddress {
+  postalAddress: string;
 }

@@ -75,14 +75,13 @@ describe("API routes", () => {
     const spec = await request(app).get("/api/docs/openapi.yaml");
     expect(spec.status).toBe(200);
     expect(spec.headers["content-type"]).toMatch(/application\/yaml/);
-    expect(spec.text).toContain("/api/landlords:");
     const document = parse(spec.text);
     expect(document.components.securitySchemes.authentik.flows.authorizationCode).toMatchObject({
       authorizationUrl: "https://login.example/authorize",
       tokenUrl: "https://login.example/token"
     });
     expect(Object.keys(document.components.securitySchemes)).toEqual(["authentik"]);
-    for (const [path, method] of [["/api/me", "get"], ["/api/landlords", "get"], ["/api/landlords", "post"]]) {
+    for (const [path, method] of [["/api/me", "get"], ["/api/me/address", "put"], ["/api/users", "get"], ["/api/users", "post"]]) {
       expect(document.paths[path][method].security).toEqual([{ authentik: ["openid", "profile", "email"] }]);
     }
     expect((await request(app).get("/api/docs/oauth2-redirect.html")).status).toBe(200);

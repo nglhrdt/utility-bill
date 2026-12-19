@@ -32,9 +32,9 @@ Open `http://localhost:5173`.
 - `npm run dev:api` - run the API
 - `npm run dev:client` - run the React client
 
-Use the menu to add landlords and view their contact details. Landlords are shared with all authenticated users and stored in PostgreSQL; the API applies the schema migration on startup.
+Use **Users** in the menu to see your own profile and the users you have added. Set your postal address there; your name and email come from Authentik. Added users are private to you, have a name, email, and postal address, and cannot sign in. Existing signed-in users may not have a postal address or an email from Authentik until those details are supplied.
 
-The API exposes `GET /api/health`, authenticated `GET /api/me`, and authenticated `GET` and `POST /api/landlords`. Its full contract is in `packages/api/openapi.yaml`.
+The API exposes `GET /api/health`, authenticated `GET /api/me`, `PUT /api/me/address`, and `GET` and `POST /api/users`. Its full contract is in `packages/api/openapi.yaml`.
 
 ## Interactive API documentation
 
