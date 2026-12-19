@@ -21,6 +21,10 @@
   database directly from the browser or modify authentik's tables. Use
   migrations for application schema changes and parameterized queries or a
   suitable database library to avoid SQL injection.
+- Associate every user-generated database object with its creating user. Derive
+  the user identity from the authenticated server-side context, not request
+  data, and scope every data fetch to that user so users only receive their
+  own related data.
 
 ## Authentication and configuration
 
