@@ -1,3 +1,8 @@
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { runInNewContext } from "node:vm";
+import type { ClientConfig } from "@utility-bill/shared";
 import { errors as joseErrors } from "jose";
 import { Pool } from "pg";
 import request from "supertest";
@@ -7,7 +12,7 @@ import { createApp } from "./app.js";
 import { AuthService } from "./auth.js";
 import { UserStore } from "./user-store.js";
 
-function setup() {
+function setup(client?: { clientConfig: ClientConfig; clientDirectory: string }) {
   const pool = new Pool();
   const query = vi.spyOn(pool, "query").mockResolvedValue({ rows: [] } as never);
   const auth = new AuthService("https://issuer.example", "client");
@@ -19,7 +24,7 @@ function setup() {
     clientId: "public-client",
     authorizationUrl: "https://login.example/authorize",
     tokenUrl: "https://login.example/token"
-  });
+  }, client);
   return { app, query, verify, upsert, identity };
 }
 
@@ -55,6 +60,43 @@ describe("API routes", () => {
     const response = await request(app).get("/api/unknown");
     expect(response.status).toBe(404);
     expect(response.body.error.code).toBe("NOT_FOUND");
+  });
+
+  it("serves runtime client configuration safely without caching", async () => {
+    const config = {
+      oidcIssuer: "https://issuer.example/</script>",
+      oidcClientId: "public-client"
+    };
+    const { app, verify } = setup({ clientConfig: config, clientDirectory: "/nonexistent" });
+    const response = await request(app).get("/api/config.js");
+    expect(response.status).toBe(200);
+    expect(response.headers["cache-control"]).toBe("no-store");
+    expect(response.headers["content-type"]).toMatch(/javascript/);
+    expect(response.text).not.toContain("</script>");
+    const context = { window: {} };
+    runInNewContext(response.text, context);
+    expect(context.window).toEqual({ __UTILITY_BILL_CONFIG__: config });
+    expect(verify).not.toHaveBeenCalled();
+  });
+
+  it("serves the client and SPA routes without masking API or missing asset errors", async () => {
+    const clientDirectory = await mkdtemp(join(tmpdir(), "utility-bill-client-"));
+    try {
+      await writeFile(join(clientDirectory, "index.html"), "<html>client</html>");
+      await writeFile(join(clientDirectory, "app.js"), "client script");
+      const { app } = setup({
+        clientDirectory,
+        clientConfig: { oidcIssuer: "https://issuer.example/", oidcClientId: "client" }
+      });
+      expect((await request(app).get("/").set("Accept", "text/html")).text).toBe("<html>client</html>");
+      expect((await request(app).get("/callback").set("Accept", "text/html")).text).toBe("<html>client</html>");
+      expect((await request(app).get("/app.js")).text).toBe("client script");
+      expect((await request(app).get("/missing.js").set("Accept", "*/*")).status).toBe(404);
+      expect((await request(app).get("/api/missing").set("Accept", "text/html")).status).toBe(404);
+      expect((await request(app).post("/callback").set("Accept", "text/html")).status).toBe(404);
+    } finally {
+      await rm(clientDirectory, { recursive: true, force: true });
+    }
   });
 
   it("serves interactive documentation and its local OpenAPI specification without authentication", async () => {

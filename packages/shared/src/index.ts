@@ -15,6 +15,13 @@ export interface ApiHealth {
   status: "ok";
 }
 
+export interface ClientConfig {
+  oidcIssuer: string;
+  oidcClientId: string;
+  oidcRedirectUri?: string;
+  oidcPostLogoutRedirectUri?: string;
+}
+
 export interface CreateUser {
   name: string;
   email: string;

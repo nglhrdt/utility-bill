@@ -1,3 +1,5 @@
+import type { ClientConfig } from "@utility-bill/shared";
+
 export function requireEnv(name: string): string {
   const value = process.env[name];
   if (!value) {
@@ -14,6 +16,7 @@ export interface Config {
   oidcJwksUri?: string;
   databaseUrl: string;
   swaggerOAuth: SwaggerOAuthConfig;
+  clientConfig: ClientConfig;
 }
 
 export interface SwaggerOAuthConfig {
@@ -24,17 +27,24 @@ export interface SwaggerOAuthConfig {
 
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
   const oidcIssuer = requireEnvFrom(env, "OIDC_ISSUER");
+  const clientId = requireEnvFrom(env, "VITE_OIDC_CLIENT_ID");
   return {
     port: Number(env.PORT ?? "3001"),
     corsOrigin: env.CORS_ORIGIN ?? "http://localhost:5173",
     oidcIssuer,
     oidcAudience: requireEnvFrom(env, "OIDC_AUDIENCE"),
     oidcJwksUri: env.OIDC_JWKS_URI || undefined,
-    databaseUrl: env.DATABASE_URL ?? "postgres://postgres:postgres@db:5432/postgres",
+    databaseUrl: requireEnvFrom(env, "DATABASE_URL"),
     swaggerOAuth: {
-      clientId: requireEnvFrom(env, "VITE_OIDC_CLIENT_ID"),
+      clientId,
       authorizationUrl: env.SWAGGER_OIDC_AUTHORIZATION_URL || new URL("/application/o/authorize/", oidcIssuer).href,
       tokenUrl: env.SWAGGER_OIDC_TOKEN_URL || new URL("/application/o/token/", oidcIssuer).href
+    },
+    clientConfig: {
+      oidcIssuer,
+      oidcClientId: clientId,
+      oidcRedirectUri: env.VITE_OIDC_REDIRECT_URI || undefined,
+      oidcPostLogoutRedirectUri: env.VITE_OIDC_POST_LOGOUT_REDIRECT_URI || undefined
     }
   };
 }

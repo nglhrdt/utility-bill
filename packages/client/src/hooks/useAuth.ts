@@ -34,7 +34,7 @@ export function useAuth() {
       const message = cause instanceof Error ? cause.message : "";
       setLoginError(
         /fetch/i.test(message)
-          ? "Could not reach the identity provider. Check VITE_OIDC_ISSUER in the workspace .env and ensure Authentik is running."
+          ? "Could not reach the identity provider. Check OIDC_ISSUER and ensure Authentik is running."
           : message || "Unable to start login."
       );
     }

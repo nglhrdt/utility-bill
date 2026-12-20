@@ -1,7 +1,0 @@
-CREATE TABLE IF NOT EXISTS app_users (
-  subject TEXT PRIMARY KEY,
-  name TEXT NOT NULL,
-  email TEXT,
-  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
-);

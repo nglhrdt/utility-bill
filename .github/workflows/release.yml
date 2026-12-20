@@ -1,0 +1,82 @@
+name: Build and publish container
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: utility_bill
+          POSTGRES_PASSWORD: test-password
+          POSTGRES_DB: utility_bill
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    env:
+      DATABASE_URL: postgres://utility_bill:test-password@127.0.0.1:5432/utility_bill
+      TEST_DATABASE_URL: postgres://utility_bill:test-password@127.0.0.1:5432/utility_bill
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - run: npm test
+      - uses: docker/setup-buildx-action@v3
+      - name: Build image for smoke test
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          load: true
+          tags: utility-bill:ci
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+      - name: Smoke test container
+        run: |
+          docker run --rm --network host -e DATABASE_URL utility-bill:ci node packages/api/dist/init-db.js
+          docker run -d --name utility-bill-smoke --network host \
+            -e DATABASE_URL \
+            -e OIDC_ISSUER=https://auth.example/application/o/utility-bill/ \
+            -e OIDC_AUDIENCE=utility-bill-client \
+            -e VITE_OIDC_CLIENT_ID=utility-bill-client \
+            utility-bill:ci
+          trap 'docker stop utility-bill-smoke >/dev/null' EXIT
+          curl --retry 20 --retry-connrefused --retry-delay 1 --max-time 2 -fsS http://127.0.0.1:3001/api/health
+          curl -fsS http://127.0.0.1:3001/api/config.js | grep -F 'utility-bill-client'
+          curl -fsS http://127.0.0.1:3001/api/docs/openapi.yaml | grep -F 'Utility Bill API'
+          curl -fsS -H 'Accept: text/html' http://127.0.0.1:3001/callback | grep -F '/api/config.js'
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - id: metadata
+        uses: docker/metadata-action@v5
+        with:
+          images: ghcr.io/${{ github.repository }}
+          tags: |
+            type=raw,value=latest,enable=${{ github.ref == 'refs/heads/main' }}
+            type=sha,format=long
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          push: true
+          tags: ${{ steps.metadata.outputs.tags }}
+          labels: ${{ steps.metadata.outputs.labels }}
+          cache-from: type=gha

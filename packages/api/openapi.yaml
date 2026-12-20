@@ -3,6 +3,25 @@ info:
   title: Utility Bill API
   version: 1.0.0
 paths:
+  /api/config.js:
+    get:
+      operationId: getClientConfig
+      description: Public runtime OIDC configuration for the browser.
+      security: []
+      responses:
+        "200":
+          description: JavaScript assigning the public client configuration to window.__UTILITY_BILL_CONFIG__
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+              description: Configuration must not be cached.
+          content:
+            application/javascript:
+              schema:
+                type: string
+        "500":
+          $ref: "#/components/responses/InternalError"
   /api/docs/:
     get:
       operationId: getApiDocs

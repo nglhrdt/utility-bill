@@ -4,7 +4,7 @@ import request from "supertest";
 import { describe, expect, it, vi } from "vitest";
 import { createApp } from "./app.js";
 import { AuthService } from "./auth.js";
-import { migrate } from "./migrate.js";
+import { createSchema } from "./schema.js";
 import { UserStore } from "./user-store.js";
 
 describe.skipIf(!process.env.TEST_DATABASE_URL)("utility bills PostgreSQL integration", () => {
@@ -17,7 +17,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("utility bills PostgreSQL integr
       const schema = `test_${randomUUID().replaceAll("-", "")}`;
       await pool.query(`CREATE SCHEMA "${schema}"`);
       await pool.query("SELECT set_config('search_path', $1, true)", [schema]);
-      await migrate(pool);
+      await createSchema(pool);
       const auth = new AuthService("https://issuer.example", "client");
       vi.spyOn(auth, "verifyBearerToken").mockImplementation(async (subject) => ({ sub: subject, name: subject, email: null }));
       const app = createApp(auth, new UserStore(pool), pool, "http://localhost:5173", {
@@ -49,8 +49,6 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("utility bills PostgreSQL integr
       expect((await request(app).get(path).set("Authorization", "Bearer bob")).status).toBe(404);
       expect((await request(app).post(`${path}/2026`).set("Authorization", "Bearer bob").send(input)).status).toBe(404);
       expect((await request(app).put(`${path}/2025`).set("Authorization", "Bearer bob").send(input)).status).toBe(404);
-      await migrate(pool);
-      expect((await request(app).get(path).set("Authorization", "Bearer alice")).body).toHaveLength(2);
     } finally {
       if (started) await pool.query("ROLLBACK");
       await pool.end();

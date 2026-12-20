@@ -6,6 +6,7 @@
     "build": "tsc -p tsconfig.json",
     "dev": "tsx watch src/server.ts",
     "start": "node dist/server.js",
+    "init-db": "node dist/init-db.js",
     "test": "vitest run"
   },
   "dependencies": {

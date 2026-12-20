@@ -4,7 +4,7 @@ import request from "supertest";
 import { describe, expect, it, vi } from "vitest";
 import { createApp } from "./app.js";
 import { AuthService } from "./auth.js";
-import { migrate } from "./migrate.js";
+import { createSchema } from "./schema.js";
 import { UserStore } from "./user-store.js";
 
 describe.skipIf(!process.env.TEST_DATABASE_URL)("assets PostgreSQL integration", () => {
@@ -17,7 +17,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("assets PostgreSQL integration",
       const schema = `test_${randomUUID().replaceAll("-", "")}`;
       await pool.query(`CREATE SCHEMA "${schema}"`);
       await pool.query("SELECT set_config('search_path', $1, true)", [schema]);
-      await migrate(pool);
+      await createSchema(pool);
       const auth = new AuthService("https://issuer.example", "client");
       vi.spyOn(auth, "verifyBearerToken").mockImplementation(async (subject) => ({
         sub: subject, name: subject, email: null
@@ -66,6 +66,16 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("assets PostgreSQL integration",
         type: "house", postalAddress: "Address", landlordId: bobUser.body.id, tenantId: aliceUser.body.id
       })).status).toBe(400);
 
+      const schemaClient = await pool.connect();
+      try {
+        await schemaClient.query("SAVEPOINT duplicate_schema");
+        await expect(createSchema(schemaClient)).rejects.toMatchObject({ code: "42P07" });
+        await schemaClient.query("ROLLBACK TO SAVEPOINT duplicate_schema");
+      } finally {
+        schemaClient.release();
+      }
+      expect((await request(app).get("/api/assets").set("Authorization", "Bearer alice")).body).toHaveLength(3);
+
       const client = await pool.connect();
       try {
         await client.query("SAVEPOINT invalid_participant");
@@ -83,8 +93,6 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("assets PostgreSQL integration",
       } finally {
         client.release();
       }
-      await migrate(pool);
-      expect((await request(app).get("/api/assets").set("Authorization", "Bearer alice")).body).toHaveLength(3);
     } finally {
       if (inTransaction) await pool.query("ROLLBACK");
       await pool.end();

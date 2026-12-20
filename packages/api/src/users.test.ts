@@ -5,7 +5,6 @@ import { describe, expect, it, vi } from "vitest";
 import { createApp } from "./app.js";
 import { AuthService } from "./auth.js";
 import { UserStore } from "./user-store.js";
-import { migrate } from "./migrate.js";
 
 function setup() {
   const pool = new Pool();
@@ -101,12 +100,4 @@ describe("private users API", () => {
     expect(query.mock.calls[0][1]).toEqual(["alice", "Alice", "alice@example.com"]);
   });
 
-  it("creates the private user schema on migration", async () => {
-    const pool = new Pool();
-    const query = vi.spyOn(pool, "query").mockResolvedValue({ rows: [] } as never);
-    await migrate(pool);
-    const statements = query.mock.calls.map(([sql]) => String(sql));
-    expect(statements.some((sql) => sql.includes("ADD COLUMN IF NOT EXISTS postal_address"))).toBe(true);
-    expect(statements.some((sql) => sql.includes("owner_subject TEXT NOT NULL REFERENCES app_users(subject)"))).toBe(true);
-  });
 });
