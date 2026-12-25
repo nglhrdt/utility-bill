@@ -1,9 +1,14 @@
-import { useState, type FormEvent } from "react";
-import type { CreateAsset, UserListEntry } from "@utility-bill/shared";
-import { useAssets, useCreateAsset } from "../hooks/useAssets";
+import { useId, useState, type FormEvent } from "react";
+import type { Asset, CreateAsset, UserListEntry } from "@utility-bill/shared";
+import { useAssets, useCreateAsset, useSaveAssetFees } from "../hooks/useAssets";
 import { useUsers } from "../hooks/useUsers";
 import { Button } from "./ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "./ui/card";
+import { Field, FieldGroup, FieldLabel, FieldLegend, FieldSet } from "./ui/field";
+import { Input } from "./ui/input";
+import { NativeSelect, NativeSelectOption } from "./ui/native-select";
+
+const months = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 
 export function AssetsPage({ accessToken }: { accessToken: string }) {
   const assets = useAssets(accessToken);
@@ -24,6 +29,7 @@ export function AssetsPage({ accessToken }: { accessToken: string }) {
                 <p className="postal-address">{asset.postalAddress}</p>
                 <p>Landlord: {asset.landlordName}</p>
                 <p>Tenant: {asset.tenantName}</p>
+                <AssetFees key={JSON.stringify(asset.feeChanges)} asset={asset} accessToken={accessToken} />
               </CardContent>
             </Card>
           ))}
@@ -34,6 +40,63 @@ export function AssetsPage({ accessToken }: { accessToken: string }) {
       {users.data && <CreateAssetForm accessToken={accessToken} users={users.data} />}
     </div>
   );
+}
+
+function AssetFees({ asset, accessToken }: { asset: Asset; accessToken: string }) {
+  const id = useId();
+  const [fees, setFees] = useState(() => asset.feeChanges.map((fee) => ({
+    year: String(fee.year), month: String(fee.month), amount: (fee.amountCents / 100).toFixed(2)
+  })));
+  const [validation, setValidation] = useState("");
+  const save = useSaveAssetFees(accessToken, asset.id);
+
+  function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const changes = fees.map((fee) => {
+      const match = /^(\d{1,7})(?:\.(\d{1,2}))?$/.exec(fee.amount);
+      return {
+        year: Number(fee.year),
+        month: Number(fee.month),
+        amountCents: match ? Number(match[1]) * 100 + Number((match[2] ?? "").padEnd(2, "0")) : -1
+      };
+    }).sort((a, b) => a.year - b.year || a.month - b.month);
+    if (changes.some((fee, index) => !Number.isInteger(fee.year) || fee.year < 1900 || fee.year > 9999 ||
+      fee.amountCents < 0 || fee.amountCents > 100_000_000 ||
+      (index > 0 && fee.year === changes[index - 1].year && fee.month === changes[index - 1].month))) {
+      setValidation("Use valid years, unique months, and non-negative EUR amounts with up to two decimals.");
+      return;
+    }
+    setValidation("");
+    save.mutate(changes);
+  }
+
+  return <form onSubmit={submit}>
+    <FieldSet disabled={save.isPending}>
+      <FieldLegend>Monthly tenant fees</FieldLegend>
+      <p>Each fee applies from its starting month until the next change, including in later years. Months before the first fee count as zero.</p>
+      <FieldGroup>
+        {fees.map((fee, index) => <FieldGroup key={index}>
+          <Field><FieldLabel htmlFor={`${id}-year-${index}`}>Fee {index + 1} starting year</FieldLabel>
+            <Input id={`${id}-year-${index}`} type="number" min="1900" max="9999" required value={fee.year} onChange={(event) => setFees(fees.map((item, i) => i === index ? { ...item, year: event.target.value } : item))} />
+          </Field>
+          <Field><FieldLabel htmlFor={`${id}-month-${index}`}>Fee {index + 1} starting month</FieldLabel>
+            <NativeSelect id={`${id}-month-${index}`} value={fee.month} onChange={(event) => setFees(fees.map((item, i) => i === index ? { ...item, month: event.target.value } : item))}>
+              {months.map((month, i) => <NativeSelectOption key={month} value={i + 1}>{month}</NativeSelectOption>)}
+            </NativeSelect>
+          </Field>
+          <Field><FieldLabel htmlFor={`${id}-amount-${index}`}>Fee {index + 1} per month (EUR)</FieldLabel>
+            <Input id={`${id}-amount-${index}`} type="number" min="0" max="1000000" step="0.01" required value={fee.amount} onChange={(event) => setFees(fees.map((item, i) => i === index ? { ...item, amount: event.target.value } : item))} />
+          </Field>
+          <Button type="button" variant="outline" onClick={() => setFees(fees.filter((_, i) => i !== index))}>Remove fee change {index + 1}</Button>
+        </FieldGroup>)}
+        <Button type="button" variant="outline" disabled={fees.length >= 1200} onClick={() => setFees([...fees, { year: String(new Date().getFullYear()), month: "1", amount: "" }])}>Add fee change</Button>
+        {validation && <p role="alert">{validation}</p>}
+        {save.isError && <p role="alert">Unable to save fees. Please try again.</p>}
+        {save.isSuccess && <p role="status">Fees saved.</p>}
+        <Button type="submit" disabled={save.isPending}>{save.isPending ? "Saving..." : "Save fees"}</Button>
+      </FieldGroup>
+    </FieldSet>
+  </form>;
 }
 
 function CreateAssetForm({ accessToken, users }: { accessToken: string; users: UserListEntry[] }) {

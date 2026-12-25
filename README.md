@@ -31,6 +31,14 @@ node --env-file=.env packages/api/dist/init-db.js
 
 Skip this step if the application tables already exist. Initialization is transactional and fails if its tables already exist; it does not migrate existing data. The API no longer changes the schema on startup.
 
+For an existing database created before asset fee histories were introduced, back it up and run the migration once before deploying the updated API:
+
+```sh
+psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f packages/api/migrations/001-asset-fees.sql
+```
+
+The migration moves each existing bill's fee changes into its asset, retaining their bill year. It must not be run on a newly initialized database.
+
 8. Run the application:
 
 ```sh
@@ -51,11 +59,11 @@ The PostgreSQL integration tests are opt-in. Set `TEST_DATABASE_URL` to a test d
 
 Use **Users** in the menu to see your own profile and the users you have added. Set your postal address there; your name and email come from Authentik. Added users are private to you, have a name, email, and postal address, and cannot sign in. Existing signed-in users may not have a postal address or an email from Authentik until those details are supplied.
 
-Use **Assets** to add and view your houses and apartments. Each asset has a postal address and distinct landlord and tenant selected from your user list, which includes your own profile. Assets are private to their creator.
+Use **Assets** to add and view your houses and apartments. Each asset has a postal address and distinct landlord and tenant selected from your user list, which includes your own profile. Assets are private to their creator. Manage monthly tenant fees on each asset by starting year and month. A fee applies to the whole starting month and continues until the next change, including across years; months before the first change count as zero. Editing the history recalculates existing bills as well as future bills.
 
-Use **Utility bills** to create and edit one bill per asset and calendar year. Add named positions in EUR; names match ignoring case across years and can be reused from the suggestions. The comparison shows costs, tenant fees, and the balance (a positive amount is owed; a negative amount is a credit). Choose a from year and a to year to see their differences; missing positions count as zero. Enter the January monthly fee and any changes effective from a later month. Each amount is treated as paid for every applicable month through December; partial or missed payments are not tracked separately.
+Use **Utility bills** to create and edit one bill per asset and calendar year. Add named positions in EUR; names match ignoring case across years and can be reused from the suggestions. The comparison shows costs, tenant fees, and the balance (a positive amount is owed; a negative amount is a credit). Choose a from year and a to year to see their differences; missing positions count as zero. Fees are read from the asset and treated as paid for every applicable month; partial or missed payments are not tracked separately.
 
-The API exposes `GET /api/health`, authenticated `GET /api/me`, `PUT /api/me/address`, `GET` and `POST` on `/api/users` and `/api/assets`, and bill listing, creation, and updates under `/api/utility-bills`. Its full contract is in `packages/api/openapi.yaml`.
+The API exposes `GET /api/health`, authenticated `GET /api/me`, `PUT /api/me/address`, `GET` and `POST` on `/api/users` and `/api/assets`, `PUT /api/assets/{assetId}/fees`, and bill listing, creation, and updates under `/api/utility-bills`. Its full contract is in `packages/api/openapi.yaml`.
 
 ## Production container
 

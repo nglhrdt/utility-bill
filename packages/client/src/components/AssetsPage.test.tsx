@@ -20,10 +20,34 @@ afterEach(() => {
 });
 
 describe("AssetsPage", () => {
+  it("edits and saves dated fee changes on an asset", async () => {
+    const asset = {
+      id: 1, type: "house", postalAddress: "1 Main St", landlordId: null, tenantId: 7,
+      landlordName: "Alice", tenantName: "Bob", feeChanges: [{ year: 2024, month: 12, amountCents: 1000 }]
+    };
+    const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
+      if (url === "/api/users") return new Response(JSON.stringify(users));
+      if (init?.method === "PUT") return new Response(null, { status: 204 });
+      return new Response(JSON.stringify([asset]));
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    renderPage();
+    expect(await screen.findByLabelText("Fee 1 per month (EUR)")).toHaveValue(10);
+    fireEvent.click(screen.getByRole("button", { name: "Add fee change" }));
+    fireEvent.change(screen.getByLabelText("Fee 2 starting year"), { target: { value: "2025" } });
+    fireEvent.change(screen.getByLabelText("Fee 2 starting month"), { target: { value: "7" } });
+    fireEvent.change(screen.getByLabelText("Fee 2 per month (EUR)"), { target: { value: "15.25" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save fees" }));
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledWith("/api/assets/1/fees", expect.objectContaining({
+      method: "PUT",
+      body: JSON.stringify({ feeChanges: [{ year: 2024, month: 12, amountCents: 1000 }, { year: 2025, month: 7, amountCents: 1525 }] })
+    })));
+  });
+
   it("creates an apartment using the signed-in user and a personal user", async () => {
     const created = {
       id: 1, type: "apartment", postalAddress: "1 Main St", landlordId: null, tenantId: 7,
-      landlordName: "Alice", tenantName: "Bob"
+      landlordName: "Alice", tenantName: "Bob", feeChanges: []
     };
     let saved = false;
     const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {

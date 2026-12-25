@@ -193,6 +193,38 @@ paths:
           $ref: "#/components/responses/PayloadTooLarge"
         "500":
           $ref: "#/components/responses/InternalError"
+  /api/assets/{assetId}/fees:
+    parameters:
+      - $ref: "#/components/parameters/AssetId"
+    put:
+      operationId: updateAssetFees
+      description: Replaces the asset's fee history. Changes affect bill calculations for every year.
+      security:
+        - authentik: [openid, profile, email]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [feeChanges]
+              properties:
+                feeChanges:
+                  $ref: "#/components/schemas/FeeChanges"
+      responses:
+        "204":
+          description: Fee history saved
+        "400":
+          $ref: "#/components/responses/InvalidInput"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+        "500":
+          $ref: "#/components/responses/InternalError"
   /api/utility-bills/{assetId}:
     parameters:
       - $ref: "#/components/parameters/AssetId"
@@ -256,7 +288,7 @@ paths:
           $ref: "#/components/responses/InternalError"
     put:
       operationId: updateUtilityBill
-      description: Replaces positions and fee changes on an existing bill.
+      description: Replaces positions on an existing bill. Fees are read from the asset.
       security:
         - authentik: [openid, profile, email]
       requestBody:
@@ -345,7 +377,7 @@ components:
     SaveUtilityBill:
       type: object
       additionalProperties: false
-      required: [positions, feeChanges]
+      required: [positions]
       properties:
         positions:
           type: array
@@ -362,22 +394,25 @@ components:
                 maxLength: 100
               amountCents:
                 $ref: "#/components/schemas/AmountCents"
-        feeChanges:
-          type: array
-          minItems: 1
-          maxItems: 12
-          description: Ordered by unique month, starting at January. Each fee applies through the month before the next change, or December.
-          items:
-            type: object
-            additionalProperties: false
-            required: [month, amountCents]
-            properties:
-              month:
-                type: integer
-                minimum: 1
-                maximum: 12
-              amountCents:
-                $ref: "#/components/schemas/AmountCents"
+    FeeChanges:
+      type: array
+      maxItems: 1200
+      description: Ordered by unique year and month. Each fee applies through the month before the next change, including later years. Earlier months count as zero.
+      items:
+        type: object
+        additionalProperties: false
+        required: [year, month, amountCents]
+        properties:
+          year:
+            type: integer
+            minimum: 1900
+            maximum: 9999
+          month:
+            type: integer
+            minimum: 1
+            maximum: 12
+          amountCents:
+            $ref: "#/components/schemas/AmountCents"
     AmountCents:
       type: integer
       minimum: 0
@@ -385,7 +420,7 @@ components:
       description: Amount in euro cents.
     UtilityBill:
       type: object
-      required: [assetId, year, positions, feeChanges, totalCents, paidCents, balanceCents]
+      required: [assetId, year, positions, totalCents, paidCents, balanceCents]
       properties:
         assetId:
           type: integer
@@ -393,14 +428,12 @@ components:
           type: integer
         positions:
           $ref: "#/components/schemas/SaveUtilityBill/properties/positions"
-        feeChanges:
-          $ref: "#/components/schemas/SaveUtilityBill/properties/feeChanges"
         totalCents:
           type: integer
           description: Sum of position amounts in cents.
         paidCents:
           type: integer
-          description: Sum of the monthly fees for the year in cents.
+          description: Sum of the asset's monthly fees for the year in cents, recalculated from its current fee history.
         balanceCents:
           type: integer
           description: Total minus fees in cents; negative is a tenant credit.
@@ -426,7 +459,7 @@ components:
           $ref: "#/components/schemas/UserReference"
     Asset:
       type: object
-      required: [id, type, postalAddress, landlordId, tenantId, landlordName, tenantName]
+      required: [id, type, postalAddress, landlordId, tenantId, landlordName, tenantName, feeChanges]
       properties:
         id:
           type: integer
@@ -443,6 +476,8 @@ components:
           type: string
         tenantName:
           type: string
+        feeChanges:
+          $ref: "#/components/schemas/FeeChanges"
     PostalAddress:
       type: string
       minLength: 1

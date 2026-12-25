@@ -13,6 +13,17 @@ const createAssetSchema = z.strictObject({
   landlordId: userId,
   tenantId: userId
 }).refine((asset) => asset.landlordId !== asset.tenantId);
+const assetIdSchema = z.string().regex(/^[1-9]\d*$/).transform(Number).pipe(z.number().int().max(2147483647));
+const feesSchema = z.strictObject({
+  feeChanges: z.array(z.strictObject({
+    year: z.number().int().min(1900).max(9999),
+    month: z.number().int().min(1).max(12),
+    amountCents: z.number().int().min(0).max(100_000_000)
+  })).max(1200)
+}).refine(({ feeChanges }) => feeChanges.every((fee, index) => {
+  const previous = feeChanges[index - 1];
+  return !previous || fee.year * 12 + fee.month > previous.year * 12 + previous.month;
+}));
 
 export function createAssetsRouter(auth: AuthService, users: UserStore, assets: AssetService) {
   const router = createAuthenticatedRouter(auth, users);
@@ -33,6 +44,20 @@ export function createAssetsRouter(auth: AuthService, users: UserStore, assets: 
       return;
     }
     res.status(201).json(asset);
+  });
+
+  router.put("/:assetId/fees", async (req, res: Response<unknown, { identity: VerifiedIdentity }>) => {
+    const assetId = assetIdSchema.safeParse(req.params.assetId);
+    const input = feesSchema.safeParse(req.body);
+    if (!assetId.success || !input.success) {
+      res.status(400).json(error("INVALID_INPUT", "Use valid, ordered fee changes with unique months"));
+      return;
+    }
+    if (!await assets.updateFees(res.locals.identity.sub, assetId.data, input.data.feeChanges)) {
+      res.status(404).json(error("NOT_FOUND", "Asset not found"));
+      return;
+    }
+    res.status(204).end();
   });
 
   return router;

@@ -1,9 +1,10 @@
-import type { Asset, CreateAsset } from "@utility-bill/shared";
+import type { Asset, CreateAsset, MonthlyFeeChange } from "@utility-bill/shared";
 import type { Pool } from "pg";
 
 const assetFields = `
   a.id, a.type, a.postal_address AS "postalAddress",
   a.landlord_user_id AS "landlordId", a.tenant_user_id AS "tenantId",
+  a.fee_changes AS "feeChanges",
   COALESCE(landlord.name, owner.name) AS "landlordName",
   COALESCE(tenant.name, owner.name) AS "tenantName"
 `;
@@ -24,6 +25,14 @@ export class AssetService {
       [subject]
     );
     return result.rows;
+  }
+
+  async updateFees(subject: string, assetId: number, feeChanges: MonthlyFeeChange[]): Promise<boolean> {
+    const result = await this.pool.query(
+      "UPDATE assets SET fee_changes = $3::jsonb WHERE owner_subject = $1 AND id = $2 RETURNING id",
+      [subject, assetId, JSON.stringify(feeChanges)]
+    );
+    return result.rows.length > 0;
   }
 
   async create(subject: string, input: CreateAsset): Promise<Asset | null> {

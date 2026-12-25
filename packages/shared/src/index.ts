@@ -51,6 +51,7 @@ export interface Asset extends CreateAsset {
   id: number;
   landlordName: string;
   tenantName: string;
+  feeChanges: MonthlyFeeChange[];
 }
 
 export interface BillPosition {
@@ -59,13 +60,13 @@ export interface BillPosition {
 }
 
 export interface MonthlyFeeChange {
+  year: number;
   month: number;
   amountCents: number;
 }
 
 export interface SaveUtilityBill {
   positions: BillPosition[];
-  feeChanges: MonthlyFeeChange[];
 }
 
 export interface UtilityBill extends SaveUtilityBill {

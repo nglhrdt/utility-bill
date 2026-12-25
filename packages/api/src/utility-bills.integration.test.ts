@@ -32,9 +32,11 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("utility bills PostgreSQL integr
       });
       expect(asset.status).toBe(201);
       const assetId = asset.body.id;
+      const feeChanges = [{ year: 2024, month: 12, amountCents: 2000 }, { year: 2025, month: 7, amountCents: 3000 }];
+      expect((await request(app).put(`/api/assets/${assetId}/fees`).set("Authorization", "Bearer " + "alice").send({ feeChanges })).status).toBe(204);
+      expect((await request(app).put(`/api/assets/${assetId}/fees`).set("Authorization", "Bearer " + "bob").send({ feeChanges })).status).toBe(404);
       const input = {
-        positions: [{ category: "Water", amountCents: 50000 }],
-        feeChanges: [{ month: 1, amountCents: 2000 }, { month: 7, amountCents: 3000 }]
+        positions: [{ category: "Water", amountCents: 50000 }]
       };
       const path = `/api/utility-bills/${assetId}`;
       const created = await request(app).post(`${path}/2025`).set("Authorization", "Bearer alice").send(input);
@@ -46,6 +48,11 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("utility bills PostgreSQL integr
       expect((await request(app).put(`${path}/2025`).set("Authorization", "Bearer alice").send(updated)).body.balanceCents).toBe(-10000);
       const listed = await request(app).get(path).set("Authorization", "Bearer alice");
       expect(listed.body.map((bill: { year: number }) => bill.year)).toEqual([2025, 2024]);
+      expect(listed.body[1].paidCents).toBe(2000);
+      expect((await request(app).put(`/api/assets/${assetId}/fees`).set("Authorization", "Bearer " + "alice").send({
+        feeChanges: [{ year: 2025, month: 1, amountCents: 1000 }]
+      })).status).toBe(204);
+      expect((await request(app).get(path).set("Authorization", "Bearer " + "alice")).body[0].paidCents).toBe(12000);
       expect((await request(app).get(path).set("Authorization", "Bearer bob")).status).toBe(404);
       expect((await request(app).post(`${path}/2026`).set("Authorization", "Bearer bob").send(input)).status).toBe(404);
       expect((await request(app).put(`${path}/2025`).set("Authorization", "Bearer bob").send(input)).status).toBe(404);
