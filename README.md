@@ -2,6 +2,77 @@
 
 A minimal TypeScript monorepo with an OIDC-authenticated React client and Node.js API.
 
+## Architecture
+
+```mermaid
+flowchart LR
+  Browser["Browser: React client"]
+  API["Node.js / Express API"]
+  Authentik["Authentik (OIDC)"]
+  DB[("PostgreSQL application database")]
+  Shared["Shared TypeScript DTOs"]
+
+  Browser -->|"Authorization code + PKCE, logout"| Authentik
+  Browser -->|"API requests with access token"| API
+  API -->|"OIDC discovery / JWKS"| Authentik
+  API -->|"Application data"| DB
+  Browser -.->|"imports"| Shared
+  API -.->|"imports"| Shared
+```
+
+In production the API also serves the built client; Authentik and PostgreSQL are separate services. In development, Vite proxies `/api` requests to the API.
+
+When components, dependencies, authentication, deployment, or communication paths change, update this Mermaid diagram to match the client, API, shared package, and deployment configuration. Preview the README on GitHub (or in a Mermaid-enabled Markdown preview) to check that it renders.
+
+## Entity relationship diagram
+
+The application tables are defined in [`packages/api/schema.sql`](packages/api/schema.sql); Authentik's own tables are separate.
+
+```mermaid
+erDiagram
+  app_users ||--o{ personal_users : owns
+  app_users ||--o{ assets : owns
+  app_users ||--o{ utility_bills : owns
+  personal_users o|--o{ assets : landlord
+  personal_users o|--o{ assets : tenant
+  assets ||--o{ utility_bills : has
+
+  app_users {
+    TEXT subject PK
+    TEXT name
+    TEXT email
+    TEXT postal_address
+    TIMESTAMPTZ created_at
+    TIMESTAMPTZ updated_at
+  }
+  personal_users {
+    INTEGER id PK
+    TEXT owner_subject FK
+    TEXT name
+    TEXT email
+    TEXT postal_address
+  }
+  assets {
+    INTEGER id PK
+    TEXT owner_subject FK
+    TEXT type
+    TEXT postal_address
+    INTEGER landlord_user_id FK
+    INTEGER tenant_user_id FK
+  }
+  utility_bills {
+    TEXT owner_subject PK, FK
+    INTEGER asset_id PK, FK
+    INTEGER year PK
+    JSONB positions
+    JSONB fee_changes
+  }
+```
+
+The landlord and tenant references are nullable: a null reference represents the owner. They must be distinct. Their foreign keys include `owner_subject`, as does the bill's asset reference, ensuring related records belong to the same owner. A bill is identified by owner, asset, and year.
+
+When the database schema changes, update the entities, columns, keys, and relationship cardinalities in this diagram alongside `packages/api/schema.sql` and any applicable migration. Verify composite keys and constraints against the SQL, then preview the Mermaid diagram in GitHub or a compatible Markdown preview.
+
 ## Setup
 
 1. Start the devcontainer. Its PostgreSQL service is available as `db:5432`, and Authentik is available inside containers at `http://authentik:9000`.
