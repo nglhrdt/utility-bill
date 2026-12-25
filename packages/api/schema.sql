@@ -24,6 +24,7 @@ CREATE TABLE assets (
   postal_address TEXT NOT NULL,
   landlord_user_id INTEGER,
   tenant_user_id INTEGER,
+  fee_changes JSONB NOT NULL DEFAULT '[]'::jsonb,
   CHECK (landlord_user_id IS DISTINCT FROM tenant_user_id),
   FOREIGN KEY (owner_subject, landlord_user_id) REFERENCES personal_users(owner_subject, id),
   FOREIGN KEY (owner_subject, tenant_user_id) REFERENCES personal_users(owner_subject, id)
@@ -36,7 +37,6 @@ CREATE TABLE utility_bills (
   asset_id INTEGER NOT NULL,
   year INTEGER NOT NULL CHECK (year BETWEEN 1900 AND 9999),
   positions JSONB NOT NULL,
-  fee_changes JSONB NOT NULL,
   PRIMARY KEY (owner_subject, asset_id, year),
   FOREIGN KEY (owner_subject, asset_id) REFERENCES assets(owner_subject, id)
 );

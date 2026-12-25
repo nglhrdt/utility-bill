@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import type { Asset, CreateAsset } from "@utility-bill/shared";
+import type { Asset, CreateAsset, MonthlyFeeChange } from "@utility-bill/shared";
 
 export function useAssets(accessToken: string) {
   return useQuery<Asset[]>({
@@ -27,5 +27,25 @@ export function useCreateAsset(accessToken: string) {
       return response.json() as Promise<Asset>;
     },
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ["assets", accessToken] })
+  });
+}
+
+export function useSaveAssetFees(accessToken: string, assetId: number) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (feeChanges: MonthlyFeeChange[]) => {
+      const response = await fetch(`/api/assets/${assetId}/fees`, {
+        method: "PUT",
+        headers: { Authorization: "Bearer " + accessToken, "Content-Type": "application/json" },
+        body: JSON.stringify({ feeChanges })
+      });
+      if (!response.ok) throw new Error("Unable to save fees");
+    },
+    onSuccess: async () => {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["assets", accessToken] }),
+        queryClient.invalidateQueries({ queryKey: ["utility-bills", accessToken, assetId] })
+      ]);
+    }
   });
 }

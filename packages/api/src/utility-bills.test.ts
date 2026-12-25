@@ -19,10 +19,9 @@ function setup() {
 }
 
 const input = {
-  positions: [{ category: "Water", amountCents: 50001 }, { category: "Heating", amountCents: 100000 }],
-  feeChanges: [{ month: 1, amountCents: 10000 }, { month: 7, amountCents: 15000 }]
+  positions: [{ category: "Water", amountCents: 50001 }, { category: "Heating", amountCents: 100000 }]
 };
-const row = { assetId: 7, year: 2025, ...input };
+const row = { assetId: 7, year: 2025, ...input, feeChanges: [{ year: 2024, month: 3, amountCents: 10000 }, { year: 2025, month: 7, amountCents: 15000 }, { year: 2026, month: 1, amountCents: 50000 }] };
 const path = "/api/utility-bills/7/2025";
 
 describe("utility bill API", () => {
@@ -39,8 +38,15 @@ describe("utility bill API", () => {
     query.mockResolvedValueOnce({ rows: [row] } as never);
     const response = await request(app).post(path).set("Authorization", "Bearer valid").send(input);
     expect(response.status).toBe(201);
-    expect(response.body).toEqual({ ...row, totalCents: 150001, paidCents: 150000, balanceCents: 1 });
-    expect(query.mock.calls[0][1]).toEqual(["alice", 7, 2025, JSON.stringify(input.positions), JSON.stringify(input.feeChanges)]);
+    expect(response.body).toEqual({ assetId: 7, year: 2025, ...input, totalCents: 150001, paidCents: 150000, balanceCents: 1 });
+    expect(query.mock.calls[0][1]).toEqual(["alice", 7, 2025, JSON.stringify(input.positions)]);
+  });
+
+  it("counts months before the first fee as zero and ignores later years", async () => {
+    const { app, query } = setup();
+    query.mockResolvedValueOnce({ rows: [{ ...row, feeChanges: [{ year: 2025, month: 7, amountCents: 1000 }, { year: 2026, month: 1, amountCents: 2000 }] }] } as never);
+    const response = await request(app).post(path).set("Authorization", "Bearer " + "valid").send(input);
+    expect(response.body.paidCents).toBe(6000);
   });
 
   it("lists and updates only the authenticated user's bill", async () => {
@@ -53,7 +59,7 @@ describe("utility bill API", () => {
     expect(query.mock.calls[1][1]).toEqual(["alice", 7]);
     query.mockResolvedValueOnce({ rows: [row] } as never);
     expect((await request(app).put(path).set("Authorization", "Bearer valid").send(input)).status).toBe(200);
-    expect(query.mock.calls[2][1]).toEqual(["alice", 7, 2025, JSON.stringify(input.positions), JSON.stringify(input.feeChanges)]);
+    expect(query.mock.calls[2][1]).toEqual(["alice", 7, 2025, JSON.stringify(input.positions)]);
   });
 
   it("distinguishes missing assets, missing bills, and duplicate years", async () => {
@@ -76,10 +82,7 @@ describe("utility bill API", () => {
     { ...input, positions: [{ category: "Water", amountCents: 1 }, { category: " water ", amountCents: 2 }] },
     { ...input, positions: [{ category: " ", amountCents: 1 }] },
     { ...input, positions: [{ category: "Water", amountCents: 1.5 }] },
-    { ...input, feeChanges: [] },
-    { ...input, feeChanges: [{ month: 2, amountCents: 1 }] },
-    { ...input, feeChanges: [{ month: 1, amountCents: 1 }, { month: 1, amountCents: 2 }] },
-    { ...input, feeChanges: [{ month: 1, amountCents: 1 }, { month: 13, amountCents: 2 }] },
+    { ...input, feeChanges: [{ month: 1, amountCents: 1 }] },
     { ...input, owner: "bob" }
   ])("rejects malformed billing input", async (invalid) => {
     const { app, query } = setup();

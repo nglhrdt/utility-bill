@@ -4,7 +4,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-li
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { UtilityBillsPage } from "./UtilityBillsPage";
 
-const asset = { id: 7, type: "house", postalAddress: "1 Main St", landlordId: null, tenantId: 1, landlordName: "Alice", tenantName: "Bob" };
+const asset = { id: 7, type: "house", postalAddress: "1 Main St", landlordId: null, tenantId: 1, landlordName: "Alice", tenantName: "Bob", feeChanges: [] };
 const bills = [
   { assetId: 7, year: 2025, positions: [{ category: "Water", amountCents: 50000 }], feeChanges: [{ month: 1, amountCents: 1000 }], totalCents: 50000, paidCents: 12000, balanceCents: 38000 },
   { assetId: 7, year: 2024, positions: [{ category: "water", amountCents: 40000 }], feeChanges: [{ month: 1, amountCents: 1000 }], totalCents: 40000, paidCents: 12000, balanceCents: 28000 }
@@ -21,7 +21,7 @@ afterEach(() => {
 });
 
 describe("UtilityBillsPage", () => {
-  it("compares category amounts across years and edits a fee change", async () => {
+  it("compares category amounts across years and edits positions", async () => {
     const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
       if (url === "/api/assets") return new Response(JSON.stringify([asset]));
       if (init?.method === "PUT") return new Response(JSON.stringify(bills[0]));
@@ -35,13 +35,10 @@ describe("UtilityBillsPage", () => {
     expect(within(row!).getByText("€500.00")).toBeInTheDocument();
     expect(within(row!).getByText("€400.00")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Edit 2025" }));
-    fireEvent.click(screen.getByRole("button", { name: "Add fee change" }));
-    fireEvent.change(screen.getByLabelText("Fee 2 starting month"), { target: { value: "7" } });
-    fireEvent.change(screen.getByLabelText("Fee 2 per month (EUR)"), { target: { value: "15.25" } });
     fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
     await waitFor(() => expect(fetchMock).toHaveBeenCalledWith("/api/utility-bills/7/2025", expect.objectContaining({
       method: "PUT",
-      body: JSON.stringify({ positions: bills[0].positions, feeChanges: [{ month: 1, amountCents: 1000 }, { month: 7, amountCents: 1525 }] })
+      body: JSON.stringify({ positions: bills[0].positions })
     })));
     expect(await screen.findByRole("heading", { name: "Add utility bill" })).toBeInTheDocument();
   });
@@ -91,12 +88,11 @@ describe("UtilityBillsPage", () => {
     fireEvent.change(await screen.findByLabelText("Asset"), { target: { value: "7" } });
     expect(await screen.findByText("No utility bills have been added for this asset.")).toBeInTheDocument();
     fireEvent.change(screen.getByLabelText("Year"), { target: { value: "2025" } });
-    fireEvent.change(screen.getByLabelText("Fee 1 per month (EUR)"), { target: { value: "10" } });
     fireEvent.click(screen.getByRole("button", { name: "Create bill" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("already exists");
   });
 
-  it("creates a bill with positions and changes effective from a later month", async () => {
+  it("creates a bill with positions using asset fees", async () => {
     const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
       if (url === "/api/assets") return new Response(JSON.stringify([asset]));
       if (init?.method === "POST") return new Response(JSON.stringify(bills[0]), { status: 201 });
@@ -110,14 +106,10 @@ describe("UtilityBillsPage", () => {
     fireEvent.click(screen.getByRole("button", { name: "Add position" }));
     fireEvent.change(screen.getByLabelText("Position 1 category"), { target: { value: "Water" } });
     fireEvent.change(screen.getByLabelText("Position 1 amount (EUR)"), { target: { value: "500.01" } });
-    fireEvent.change(screen.getByLabelText("Fee 1 per month (EUR)"), { target: { value: "10" } });
-    fireEvent.click(screen.getByRole("button", { name: "Add fee change" }));
-    fireEvent.change(screen.getByLabelText("Fee 2 starting month"), { target: { value: "7" } });
-    fireEvent.change(screen.getByLabelText("Fee 2 per month (EUR)"), { target: { value: "15.25" } });
     fireEvent.click(screen.getByRole("button", { name: "Create bill" }));
     await waitFor(() => expect(fetchMock).toHaveBeenCalledWith("/api/utility-bills/7/2025", expect.objectContaining({
       method: "POST",
-      body: JSON.stringify({ positions: [{ category: "Water", amountCents: 50001 }], feeChanges: [{ month: 1, amountCents: 1000 }, { month: 7, amountCents: 1525 }] })
+      body: JSON.stringify({ positions: [{ category: "Water", amountCents: 50001 }] })
     })));
   });
 
@@ -127,7 +119,6 @@ describe("UtilityBillsPage", () => {
     renderPage();
     fireEvent.change(await screen.findByLabelText("Asset"), { target: { value: "7" } });
     await screen.findByText("No utility bills have been added for this asset.");
-    fireEvent.change(screen.getByLabelText("Fee 1 per month (EUR)"), { target: { value: "0" } });
     fireEvent.click(screen.getByRole("button", { name: "Add position" }));
     fireEvent.click(screen.getByRole("button", { name: "Add position" }));
     fireEvent.change(screen.getByLabelText("Position 1 category"), { target: { value: "Water" } });

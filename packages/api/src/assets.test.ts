@@ -22,7 +22,7 @@ function setup() {
 }
 
 const valid = { type: "house", postalAddress: "1 Main St", landlordId: null, tenantId: 7 };
-const asset = { id: 1, ...valid, landlordName: "Alice", tenantName: "Bob" };
+const asset = { id: 1, ...valid, landlordName: "Alice", tenantName: "Bob", feeChanges: [] };
 
 describe("private assets API", () => {
   it("requires authentication for listing and creation", async () => {
@@ -75,5 +75,27 @@ describe("private assets API", () => {
     const response = await request(app).post("/api/assets").set("Authorization", "Bearer valid").send(valid);
     expect(response.status).toBe(400);
     expect(response.body.error.code).toBe("INVALID_INPUT");
+  });
+
+  it("saves fee history only for the authenticated owner's asset", async () => {
+    const { app, query } = setup();
+    const feeChanges = [{ year: 2024, month: 12, amountCents: 1000 }, { year: 2025, month: 7, amountCents: 1500 }];
+    expect((await request(app).put("/api/assets/1/fees").send({ feeChanges })).status).toBe(401);
+    query.mockResolvedValueOnce({ rows: [{ id: 1 }] } as never);
+    expect((await request(app).put("/api/assets/1/fees").set("Authorization", "Bearer " + "valid").send({ feeChanges })).status).toBe(204);
+    expect(query.mock.calls[0][1]).toEqual(["alice", 1, JSON.stringify(feeChanges)]);
+    expect((await request(app).put("/api/assets/1/fees").set("Authorization", "Bearer " + "valid").send({ feeChanges: [] })).status).toBe(404);
+  });
+
+  it.each([
+    [[{ year: 2025, month: 0, amountCents: 1 }]],
+    [[{ year: 2025, month: 1, amountCents: -1 }]],
+    [[{ year: 2025, month: 1, amountCents: 1.5 }]],
+    [[{ year: 2025, month: 1, amountCents: 1 }, { year: 2025, month: 1, amountCents: 2 }]],
+    [[{ year: 2026, month: 1, amountCents: 1 }, { year: 2025, month: 12, amountCents: 2 }]]
+  ])("rejects invalid fee history", async (feeChanges) => {
+    const { app, query } = setup();
+    expect((await request(app).put("/api/assets/1/fees").set("Authorization", "Bearer " + "valid").send({ feeChanges })).status).toBe(400);
+    expect(query).not.toHaveBeenCalled();
   });
 });

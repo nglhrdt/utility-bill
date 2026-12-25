@@ -11,16 +11,10 @@ const billSchema = z.strictObject({
   positions: z.array(z.strictObject({
     category: z.string().trim().min(1).max(100),
     amountCents: amount
-  })).max(100),
-  feeChanges: z.array(z.strictObject({
-    month: z.number().int().min(1).max(12),
-    amountCents: amount
-  })).min(1).max(12)
-}).refine(({ positions, feeChanges }) => {
+  })).max(100)
+}).refine(({ positions }) => {
   const names = positions.map((position) => position.category.toLocaleLowerCase("en-US"));
-  const months = feeChanges.map((fee) => fee.month);
-  return new Set(names).size === names.length && months[0] === 1 &&
-    months.every((month, index) => index === 0 || month > months[index - 1]);
+  return new Set(names).size === names.length;
 });
 
 const assetIdSchema = z.string().regex(/^[1-9]\d*$/).transform(Number).pipe(z.number().int().positive().max(2147483647));
@@ -48,7 +42,7 @@ export function createUtilityBillsRouter(auth: AuthService, users: UserStore, bi
     const year = yearSchema.safeParse(req.params.year);
     const input = billSchema.safeParse(req.body);
     if (!assetId.success || !year.success || !input.success) {
-      res.status(400).json(error("INVALID_INPUT", "Invalid bill: use unique categories and ordered fee changes starting in January"));
+      res.status(400).json(error("INVALID_INPUT", "Invalid bill: use unique categories and valid amounts"));
       return;
     }
     const result = await bills.create(res.locals.identity.sub, assetId.data, year.data, input.data);
@@ -62,7 +56,7 @@ export function createUtilityBillsRouter(auth: AuthService, users: UserStore, bi
     const year = yearSchema.safeParse(req.params.year);
     const input = billSchema.safeParse(req.body);
     if (!assetId.success || !year.success || !input.success) {
-      res.status(400).json(error("INVALID_INPUT", "Invalid bill: use unique categories and ordered fee changes starting in January"));
+      res.status(400).json(error("INVALID_INPUT", "Invalid bill: use unique categories and valid amounts"));
       return;
     }
     const result = await bills.update(res.locals.identity.sub, assetId.data, year.data, input.data);
