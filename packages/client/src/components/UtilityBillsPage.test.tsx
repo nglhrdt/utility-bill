@@ -43,6 +43,57 @@ describe("UtilityBillsPage", () => {
     expect(await screen.findByRole("heading", { name: "Add utility bill" })).toBeInTheDocument();
   });
 
+  it("copies all positions into an editable new bill without changing the source", async () => {
+    const source = { ...bills[0], positions: [
+      { category: "Water", amountCents: 50001 },
+      { category: "Heating", amountCents: 12345 }
+    ] };
+    const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
+      if (url === "/api/assets") return new Response(JSON.stringify([asset]));
+      if (init?.method === "POST") return new Response(JSON.stringify(source), { status: 201 });
+      return new Response(JSON.stringify([source, bills[1]]));
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    renderPage();
+    fireEvent.change(await screen.findByLabelText("Asset"), { target: { value: "7" } });
+    fireEvent.click(await screen.findByRole("button", { name: "Copy 2025" }));
+    expect(screen.getByRole("heading", { name: "Copy bill 2025" })).toBeInTheDocument();
+    expect(screen.getByLabelText("Year")).toHaveValue(null);
+    expect(screen.getByLabelText("Year")).toBeEnabled();
+    expect(screen.getByLabelText("Position 1 category")).toHaveValue("Water");
+    expect(screen.getByLabelText("Position 1 amount (EUR)")).toHaveValue(500.01);
+    expect(screen.getByLabelText("Position 2 category")).toHaveValue("Heating");
+    expect(screen.getByLabelText("Position 2 amount (EUR)")).toHaveValue(123.45);
+    fireEvent.change(screen.getByLabelText("Year"), { target: { value: "2026" } });
+    fireEvent.change(screen.getByLabelText("Position 1 category"), { target: { value: "Cold water" } });
+    fireEvent.change(screen.getByLabelText("Position 2 amount (EUR)"), { target: { value: "150.00" } });
+    fireEvent.click(screen.getByRole("button", { name: "Create bill" }));
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledWith("/api/utility-bills/7/2026", expect.objectContaining({
+      method: "POST",
+      body: JSON.stringify({ positions: [
+        { category: "Cold water", amountCents: 50001 },
+        { category: "Heating", amountCents: 15000 }
+      ] })
+    })));
+    expect(await screen.findByRole("heading", { name: "Add utility bill" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Edit 2025" }));
+    expect(screen.getByLabelText("Position 1 category")).toHaveValue("Water");
+    expect(screen.getByLabelText("Position 2 amount (EUR)")).toHaveValue(123.45);
+  });
+
+  it("can cancel a copy and handles an empty source bill", async () => {
+    const emptyBill = { ...bills[0], positions: [] };
+    vi.stubGlobal("fetch", vi.fn(async (url: string) => new Response(JSON.stringify(url === "/api/assets" ? [asset] : [emptyBill, bills[1]]))));
+    renderPage();
+    fireEvent.change(await screen.findByLabelText("Asset"), { target: { value: "7" } });
+    fireEvent.click(await screen.findByRole("button", { name: "Copy 2024" }));
+    expect(screen.getByLabelText("Position 1 category")).toHaveValue("water");
+    fireEvent.click(screen.getByRole("button", { name: "Copy 2025" }));
+    expect(screen.queryByLabelText("Position 1 category")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Cancel copying" }));
+    expect(screen.getByRole("heading", { name: "Add utility bill" })).toBeInTheDocument();
+  });
+
   it("compares chosen years, treating missing positions as zero", async () => {
     const comparisonBills = [
       { ...bills[0], positions: [{ category: "Water", amountCents: 50001 }, { category: "Heating", amountCents: 20000 }], totalCents: 70001, balanceCents: 58001 },
