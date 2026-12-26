@@ -2,7 +2,6 @@ import { join } from "node:path";
 import type { ClientConfig } from "@utility-bill/shared";
 import cors from "cors";
 import express, { type NextFunction, type Request, type Response } from "express";
-import type { Pool } from "pg";
 import type { AuthService } from "./auth.js";
 import type { SwaggerOAuthConfig } from "./config.js";
 import { error } from "./http-errors.js";
@@ -13,11 +12,11 @@ import { createHealthRouter } from "./routes/health.js";
 import { createMeRouter } from "./routes/me.js";
 import { createUsersRouter } from "./routes/users.js";
 import { createUtilityBillsRouter } from "./routes/utility-bills.js";
-import type { UserStore } from "./user-store.js";
+import type { DataAccess, UserRepository } from "./repositories.js";
 import { UtilityBillService } from "./utility-bill-service.js";
 import { createClientConfigRouter } from "./routes/client-config.js";
 
-export function createApp(auth: AuthService, users: UserStore, pool: Pool, corsOrigin: string, swaggerOAuth: SwaggerOAuthConfig, client?: { clientConfig: ClientConfig; clientDirectory: string }) {
+export function createApp(auth: AuthService, users: UserRepository, data: DataAccess, corsOrigin: string, swaggerOAuth: SwaggerOAuthConfig, client?: { clientConfig: ClientConfig; clientDirectory: string }) {
   const app = express();
   app.disable("x-powered-by");
   app.use(cors({ origin: corsOrigin, credentials: true }));
@@ -25,11 +24,11 @@ export function createApp(auth: AuthService, users: UserStore, pool: Pool, corsO
 
   if (client) app.use("/api/config.js", createClientConfigRouter(client.clientConfig));
   app.use("/api/docs", createDocsRouter(swaggerOAuth));
-  app.use("/api/health", createHealthRouter(pool));
+  app.use("/api/health", createHealthRouter(() => data.checkHealth()));
   app.use("/api/me", createMeRouter(auth, users));
   app.use("/api/users", createUsersRouter(auth, users));
-  app.use("/api/assets", createAssetsRouter(auth, users, new AssetService(pool)));
-  app.use("/api/utility-bills", createUtilityBillsRouter(auth, users, new UtilityBillService(pool)));
+  app.use("/api/assets", createAssetsRouter(auth, users, new AssetService(data.assets)));
+  app.use("/api/utility-bills", createUtilityBillsRouter(auth, users, new UtilityBillService(data.utilityBills)));
 
   if (client) {
     app.use(express.static(client.clientDirectory, { index: false }));

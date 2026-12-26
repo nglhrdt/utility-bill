@@ -2,7 +2,7 @@ import type { Response } from "express";
 import { z } from "zod";
 import type { AuthService, VerifiedIdentity } from "../auth.js";
 import { error } from "../http-errors.js";
-import type { UserStore } from "../user-store.js";
+import type { UserRepository } from "../repositories.js";
 import { createAuthenticatedRouter } from "./authenticated.js";
 
 const createUserSchema = z.strictObject({
@@ -11,7 +11,7 @@ const createUserSchema = z.strictObject({
   postalAddress: z.string().trim().min(1).max(2000)
 });
 
-export function createUsersRouter(auth: AuthService, users: UserStore) {
+export function createUsersRouter(auth: AuthService, users: UserRepository) {
   const router = createAuthenticatedRouter(auth, users);
 
   router.get("/", async (_req, res: Response<unknown, { identity: VerifiedIdentity }>) => {

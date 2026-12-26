@@ -3,7 +3,7 @@ import { z } from "zod";
 import type { AssetService } from "../asset-service.js";
 import type { AuthService, VerifiedIdentity } from "../auth.js";
 import { error } from "../http-errors.js";
-import type { UserStore } from "../user-store.js";
+import type { UserRepository } from "../repositories.js";
 import { createAuthenticatedRouter } from "./authenticated.js";
 
 const userId = z.number().int().positive().max(2147483647).nullable();
@@ -25,7 +25,7 @@ const feesSchema = z.strictObject({
   return !previous || fee.year * 12 + fee.month > previous.year * 12 + previous.month;
 }));
 
-export function createAssetsRouter(auth: AuthService, users: UserStore, assets: AssetService) {
+export function createAssetsRouter(auth: AuthService, users: UserRepository, assets: AssetService) {
   const router = createAuthenticatedRouter(auth, users);
 
   router.get("/", async (_req, res: Response<unknown, { identity: VerifiedIdentity }>) => {

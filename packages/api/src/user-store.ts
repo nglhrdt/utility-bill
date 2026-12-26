@@ -1,8 +1,9 @@
 import type { Pool } from "pg";
 import type { CreateUser, UserListEntry } from "@utility-bill/shared";
 import type { VerifiedIdentity } from "./auth.js";
+import type { UserRepository } from "./repositories.js";
 
-export class UserStore {
+export class UserStore implements UserRepository {
   constructor(private readonly pool: Pool) {}
 
   async upsertUser(identity: VerifiedIdentity): Promise<void> {
