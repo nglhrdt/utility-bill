@@ -4,6 +4,7 @@ import request from "supertest";
 import { describe, expect, it, vi } from "vitest";
 import { createApp } from "./app.js";
 import { AuthService } from "./auth.js";
+import { createPostgresDataAccess } from "./postgres-repositories.js";
 import { UserStore } from "./user-store.js";
 
 function setup() {
@@ -12,7 +13,7 @@ function setup() {
   const auth = new AuthService("https://issuer.example", "client");
   const verify = vi.spyOn(auth, "verifyBearerToken").mockResolvedValue({ sub: "alice", name: "Alice", email: null });
   const users = new UserStore(pool);
-  const app = createApp(auth, users, pool, "http://localhost:5173", {
+  const app = createApp(auth, users, createPostgresDataAccess(pool), "http://localhost:5173", {
     clientId: "public-client",
     authorizationUrl: "https://issuer.example/authorize",
     tokenUrl: "https://issuer.example/token"

@@ -2,10 +2,10 @@ import type { Response } from "express";
 import { z } from "zod";
 import type { AuthService, VerifiedIdentity } from "../auth.js";
 import { error } from "../http-errors.js";
-import type { UserStore } from "../user-store.js";
+import type { UserRepository } from "../repositories.js";
 import { createAuthenticatedRouter } from "./authenticated.js";
 
-export function createMeRouter(auth: AuthService, users: UserStore) {
+export function createMeRouter(auth: AuthService, users: UserRepository) {
   const router = createAuthenticatedRouter(auth, users);
 
   router.get("/", (_req, res: Response<unknown, { identity: VerifiedIdentity }>) => {

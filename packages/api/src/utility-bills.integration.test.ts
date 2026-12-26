@@ -4,6 +4,7 @@ import request from "supertest";
 import { describe, expect, it, vi } from "vitest";
 import { createApp } from "./app.js";
 import { AuthService } from "./auth.js";
+import { createPostgresDataAccess } from "./postgres-repositories.js";
 import { createSchema } from "./schema.js";
 import { UserStore } from "./user-store.js";
 
@@ -20,7 +21,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("utility bills PostgreSQL integr
       await createSchema(pool);
       const auth = new AuthService("https://issuer.example", "client");
       vi.spyOn(auth, "verifyBearerToken").mockImplementation(async (subject) => ({ sub: subject, name: subject, email: null }));
-      const app = createApp(auth, new UserStore(pool), pool, "http://localhost:5173", {
+      const app = createApp(auth, new UserStore(pool), createPostgresDataAccess(pool), "http://localhost:5173", {
         clientId: "client", authorizationUrl: "https://issuer.example/authorize", tokenUrl: "https://issuer.example/token"
       });
       const person = await request(app).post("/api/users").set("Authorization", "Bearer alice").send({

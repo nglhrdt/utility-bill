@@ -2,7 +2,7 @@ import type { Response } from "express";
 import { z } from "zod";
 import type { AuthService, VerifiedIdentity } from "../auth.js";
 import { error } from "../http-errors.js";
-import type { UserStore } from "../user-store.js";
+import type { UserRepository } from "../repositories.js";
 import type { UtilityBillService } from "../utility-bill-service.js";
 import { createAuthenticatedRouter } from "./authenticated.js";
 
@@ -20,7 +20,7 @@ const billSchema = z.strictObject({
 const assetIdSchema = z.string().regex(/^[1-9]\d*$/).transform(Number).pipe(z.number().int().positive().max(2147483647));
 const yearSchema = z.string().regex(/^\d{4}$/).transform(Number).pipe(z.number().int().min(1900).max(9999));
 
-export function createUtilityBillsRouter(auth: AuthService, users: UserStore, bills: UtilityBillService) {
+export function createUtilityBillsRouter(auth: AuthService, users: UserRepository, bills: UtilityBillService) {
   const router = createAuthenticatedRouter(auth, users);
 
   router.get("/:assetId", async (req, res: Response<unknown, { identity: VerifiedIdentity }>) => {

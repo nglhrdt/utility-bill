@@ -4,6 +4,7 @@ import { Pool } from "pg";
 import { createApp } from "./app.js";
 import { AuthService } from "./auth.js";
 import { loadConfig } from "./config.js";
+import { createPostgresDataAccess } from "./postgres-repositories.js";
 import { UserStore } from "./user-store.js";
 
 const envFile = fileURLToPath(new URL("../../../.env", import.meta.url));
@@ -16,7 +17,7 @@ const pool = new Pool({ connectionString: config.databaseUrl });
 const auth = new AuthService(config.oidcIssuer, config.oidcAudience, config.oidcJwksUri);
 const users = new UserStore(pool);
 
-const app = createApp(auth, users, pool, config.corsOrigin, config.swaggerOAuth, {
+const app = createApp(auth, users, createPostgresDataAccess(pool), config.corsOrigin, config.swaggerOAuth, {
   clientConfig: config.clientConfig,
   clientDirectory: fileURLToPath(new URL("../../client/dist", import.meta.url))
 });

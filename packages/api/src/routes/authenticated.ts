@@ -1,9 +1,9 @@
 import { Router } from "express";
 import type { AuthService } from "../auth.js";
 import { error, isInvalidToken } from "../http-errors.js";
-import type { UserStore } from "../user-store.js";
+import type { UserRepository } from "../repositories.js";
 
-export function createAuthenticatedRouter(auth: AuthService, users: UserStore) {
+export function createAuthenticatedRouter(auth: AuthService, users: UserRepository) {
   const router = Router();
 
   router.use(async (req, res, next) => {

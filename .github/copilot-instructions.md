@@ -8,6 +8,9 @@
 - Put application and business logic in services. Keep React components
   focused on presentation and user interaction, and keep API route handlers
   focused on HTTP concerns and delegation to services.
+- Access persistent data through repository interfaces. Services must depend on
+  those interfaces, not on database clients or SQL; keep database-specific
+  implementations separate and inject them at application composition.
 - Define API routes in dedicated routers grouped by resource under
   `packages/api/src/routes`. Mount those routers in `app.ts` rather than
   defining endpoint handlers there.

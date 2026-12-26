@@ -1,9 +1,7 @@
-import type { MonthlyFeeChange, SaveUtilityBill, UtilityBill } from "@utility-bill/shared";
-import type { Pool } from "pg";
+import type { SaveUtilityBill, UtilityBill } from "@utility-bill/shared";
+import type { BillData, UtilityBillRepository } from "./repositories.js";
 
-type BillRow = SaveUtilityBill & { assetId: number; year: number; feeChanges: MonthlyFeeChange[] };
-
-function calculateBill(bill: BillRow): UtilityBill {
+function calculateBill(bill: BillData): UtilityBill {
   const totalCents = bill.positions.reduce((sum, position) => sum + position.amountCents, 0);
   let paidCents = 0;
   let currentFee = 0;
@@ -17,46 +15,22 @@ function calculateBill(bill: BillRow): UtilityBill {
   return { ...result, totalCents, paidCents, balanceCents: totalCents - paidCents };
 }
 
-const fields = `b.asset_id AS "assetId", b.year, b.positions, a.fee_changes AS "feeChanges"`;
-
 export class UtilityBillService {
-  constructor(private readonly pool: Pool) {}
+  constructor(private readonly bills: UtilityBillRepository) {}
 
   async list(subject: string, assetId: number): Promise<UtilityBill[] | null> {
-    const asset = await this.pool.query("SELECT 1 FROM assets WHERE owner_subject = $1 AND id = $2", [subject, assetId]);
-    if (!asset.rows.length) return null;
-    const result = await this.pool.query<BillRow>(
-      `SELECT ${fields} FROM utility_bills b JOIN assets a ON a.owner_subject = b.owner_subject AND a.id = b.asset_id
-       WHERE b.owner_subject = $1 AND b.asset_id = $2 ORDER BY b.year DESC`,
-      [subject, assetId]
-    );
-    return result.rows.map(calculateBill);
+    if (!await this.bills.assetExists(subject, assetId)) return null;
+    return (await this.bills.list(subject, assetId)).map(calculateBill);
   }
 
   async create(subject: string, assetId: number, year: number, input: SaveUtilityBill): Promise<UtilityBill | "not-found" | "conflict"> {
-    const result = await this.pool.query<BillRow>(
-      `WITH saved AS (
-         INSERT INTO utility_bills (owner_subject, asset_id, year, positions)
-         SELECT $1, id, $3, $4::jsonb FROM assets WHERE owner_subject = $1 AND id = $2
-         ON CONFLICT DO NOTHING RETURNING *
-       )
-       SELECT ${fields} FROM saved b JOIN assets a ON a.owner_subject = b.owner_subject AND a.id = b.asset_id`,
-      [subject, assetId, year, JSON.stringify(input.positions)]
-    );
-    if (result.rows[0]) return calculateBill(result.rows[0]);
-    const asset = await this.pool.query("SELECT 1 FROM assets WHERE owner_subject = $1 AND id = $2", [subject, assetId]);
-    return asset.rows.length ? "conflict" : "not-found";
+    const result = await this.bills.create(subject, assetId, year, input);
+    if (result) return calculateBill(result);
+    return await this.bills.assetExists(subject, assetId) ? "conflict" : "not-found";
   }
 
   async update(subject: string, assetId: number, year: number, input: SaveUtilityBill): Promise<UtilityBill | null> {
-    const result = await this.pool.query<BillRow>(
-      `WITH saved AS (
-         UPDATE utility_bills SET positions = $4::jsonb
-         WHERE owner_subject = $1 AND asset_id = $2 AND year = $3 RETURNING *
-       )
-       SELECT ${fields} FROM saved b JOIN assets a ON a.owner_subject = b.owner_subject AND a.id = b.asset_id`,
-      [subject, assetId, year, JSON.stringify(input.positions)]
-    );
-    return result.rows[0] ? calculateBill(result.rows[0]) : null;
+    const result = await this.bills.update(subject, assetId, year, input);
+    return result ? calculateBill(result) : null;
   }
 }

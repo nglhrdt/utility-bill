@@ -10,6 +10,7 @@ import { describe, expect, it, vi } from "vitest";
 import { parse } from "yaml";
 import { createApp } from "./app.js";
 import { AuthService } from "./auth.js";
+import { createPostgresDataAccess } from "./postgres-repositories.js";
 import { UserStore } from "./user-store.js";
 
 function setup(client?: { clientConfig: ClientConfig; clientDirectory: string }) {
@@ -20,7 +21,7 @@ function setup(client?: { clientConfig: ClientConfig; clientDirectory: string })
   const verify = vi.spyOn(auth, "verifyBearerToken").mockResolvedValue(identity);
   const users = new UserStore(pool);
   const upsert = vi.spyOn(users, "upsertUser").mockResolvedValue();
-  const app = createApp(auth, users, pool, "http://localhost:5173", {
+  const app = createApp(auth, users, createPostgresDataAccess(pool), "http://localhost:5173", {
     clientId: "public-client",
     authorizationUrl: "https://login.example/authorize",
     tokenUrl: "https://login.example/token"
