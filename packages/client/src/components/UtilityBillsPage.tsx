@@ -27,11 +27,11 @@ export function UtilityBillsPage({ accessToken }: { accessToken: string }) {
   const assets = useAssets(accessToken);
   const [assetId, setAssetId] = useState<number | null>(null);
   const bills = useUtilityBills(accessToken, assetId);
-  const [editing, setEditing] = useState<UtilityBill | null>(null);
+  const [selectedBill, setSelectedBill] = useState<{ bill: UtilityBill; editing: boolean } | null>(null);
   const [formKey, setFormKey] = useState(0);
 
   function resetForm() {
-    setEditing(null);
+    setSelectedBill(null);
     setFormKey((key) => key + 1);
   }
 
@@ -55,14 +55,14 @@ export function UtilityBillsPage({ accessToken }: { accessToken: string }) {
       {assetId !== null && bills.isError && <p role="alert">Unable to load bills. Please try again.</p>}
       {assetId !== null && bills.data && <>
         {bills.data.length === 0 ? <p>No utility bills have been added for this asset.</p> :
-          <BillComparison key={assetId} bills={bills.data} onEdit={(bill) => { setEditing(bill); setFormKey((key) => key + 1); }} />}
-        <BillForm key={`${assetId}-${formKey}`} assetId={assetId} accessToken={accessToken} bill={editing} bills={bills.data} onSaved={resetForm} onCancel={resetForm} />
+          <BillComparison key={assetId} bills={bills.data} onSelect={(bill, editing) => { setSelectedBill({ bill, editing }); setFormKey((key) => key + 1); }} />}
+        <BillForm key={`${assetId}-${formKey}`} assetId={assetId} accessToken={accessToken} selectedBill={selectedBill} bills={bills.data} onSaved={resetForm} onCancel={resetForm} />
       </>}
     </div>
   );
 }
 
-function BillComparison({ bills, onEdit }: { bills: UtilityBill[]; onEdit: (bill: UtilityBill) => void }) {
+function BillComparison({ bills, onSelect }: { bills: UtilityBill[]; onSelect: (bill: UtilityBill, editing: boolean) => void }) {
   const id = useId();
   const [fromYear, setFromYear] = useState<number | null>(null);
   const [toYear, setToYear] = useState<number | null>(null);
@@ -106,7 +106,8 @@ function BillComparison({ bills, onEdit }: { bills: UtilityBill[]; onEdit: (bill
             <tr><th scope="row">Total costs</th>{bills.map((bill) => <td key={bill.year}>{euros(bill.totalCents)}</td>)}{from && to && <td>{difference(to.totalCents - from.totalCents)}</td>}</tr>
             <tr><th scope="row">Tenant fees</th>{bills.map((bill) => <td key={bill.year}>{euros(bill.paidCents)}</td>)}{from && to && <td>{difference(to.paidCents - from.paidCents)}</td>}</tr>
             <tr><th scope="row">Balance (costs − fees)</th>{bills.map((bill) => <td key={bill.year}>{euros(bill.balanceCents)}</td>)}{from && to && <td>{difference(to.balanceCents - from.balanceCents)}</td>}</tr>
-            <tr><th scope="row">Edit</th>{bills.map((bill) => <td key={bill.year}><Button type="button" variant="outline" onClick={() => onEdit(bill)}>Edit {bill.year}</Button></td>)}{from && to && <td />}</tr>
+            <tr><th scope="row">Edit</th>{bills.map((bill) => <td key={bill.year}><Button type="button" variant="outline" onClick={() => onSelect(bill, true)}>Edit {bill.year}</Button></td>)}{from && to && <td />}</tr>
+            <tr><th scope="row">Copy</th>{bills.map((bill) => <td key={bill.year}><Button type="button" variant="outline" onClick={() => onSelect(bill, false)}>Copy {bill.year}</Button></td>)}{from && to && <td />}</tr>
           </tbody>
         </table>
       </div>
@@ -117,11 +118,13 @@ function BillComparison({ bills, onEdit }: { bills: UtilityBill[]; onEdit: (bill
 
 type PositionInput = { category: string; amount: string };
 
-function BillForm({ assetId, accessToken, bill, bills, onSaved, onCancel }: {
-  assetId: number; accessToken: string; bill: UtilityBill | null; bills: UtilityBill[]; onSaved: () => void; onCancel: () => void;
+function BillForm({ assetId, accessToken, selectedBill, bills, onSaved, onCancel }: {
+  assetId: number; accessToken: string; selectedBill: { bill: UtilityBill; editing: boolean } | null; bills: UtilityBill[]; onSaved: () => void; onCancel: () => void;
 }) {
   const id = useId();
-  const [year, setYear] = useState(bill ? String(bill.year) : String(new Date().getFullYear()));
+  const bill = selectedBill?.bill;
+  const editing = selectedBill?.editing ?? false;
+  const [year, setYear] = useState(editing ? String(bill!.year) : bill ? "" : String(new Date().getFullYear()));
   const [positions, setPositions] = useState<PositionInput[]>(bill?.positions.map((position) => ({ category: position.category, amount: decimal(position.amountCents) })) ?? []);
   const [validation, setValidation] = useState("");
   const save = useSaveUtilityBill(accessToken, assetId);
@@ -140,17 +143,17 @@ function BillForm({ assetId, accessToken, bill, bills, onSaved, onCancel }: {
       positions: positionValues
     };
     setValidation("");
-    save.mutate({ year: Number(year), bill: input, editing: !!bill }, { onSuccess: onSaved });
+    save.mutate({ year: Number(year), bill: input, editing }, { onSuccess: onSaved });
   }
 
   return <Card>
-    <CardHeader><CardTitle>{bill ? `Edit bill ${bill.year}` : "Add utility bill"}</CardTitle></CardHeader>
+    <CardHeader><CardTitle>{editing ? `Edit bill ${bill!.year}` : bill ? `Copy bill ${bill.year}` : "Add utility bill"}</CardTitle></CardHeader>
     <CardContent>
       <form onSubmit={submit}>
         <FieldSet disabled={save.isPending}>
         <FieldGroup>
           <Field><FieldLabel htmlFor={`${id}-year`}>Year</FieldLabel>
-            <Input id={`${id}-year`} type="number" min="1900" max="9999" required disabled={!!bill || save.isPending} value={year} onChange={(event) => setYear(event.target.value)} />
+            <Input id={`${id}-year`} type="number" min="1900" max="9999" required disabled={editing || save.isPending} value={year} onChange={(event) => setYear(event.target.value)} />
           </Field>
           <FieldSet><FieldLegend>Positions</FieldLegend>
             <datalist id={`${id}-categories`}>{categories.map((name) => <option key={name} value={name} />)}</datalist>
@@ -168,8 +171,8 @@ function BillForm({ assetId, accessToken, bill, bills, onSaved, onCancel }: {
           <p>Tenant fees are managed on the asset and applied automatically.</p>
           {validation && <p role="alert">{validation}</p>}
           {save.isError && <p role="alert">{save.error.message}</p>}
-          <Button type="submit" disabled={save.isPending}>{save.isPending ? "Saving..." : bill ? "Save changes" : "Create bill"}</Button>
-          {bill && <Button type="button" variant="outline" onClick={onCancel}>Cancel editing</Button>}
+          <Button type="submit" disabled={save.isPending}>{save.isPending ? "Saving..." : editing ? "Save changes" : "Create bill"}</Button>
+          {bill && <Button type="button" variant="outline" onClick={onCancel}>{editing ? "Cancel editing" : "Cancel copying"}</Button>}
         </FieldGroup>
         </FieldSet>
       </form>
