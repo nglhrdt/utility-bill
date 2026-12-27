@@ -39,8 +39,21 @@ describe("utility bill API", () => {
     query.mockResolvedValueOnce({ rows: [row] } as never);
     const response = await request(app).post(path).set("Authorization", "Bearer valid").send(input);
     expect(response.status).toBe(201);
-    expect(response.body).toEqual({ assetId: 7, year: 2025, ...input, totalCents: 150001, paidCents: 150000, balanceCents: 1 });
+    expect(response.body).toEqual({ assetId: 7, year: 2025, ...input, allocableCents: 150001, nonAllocableCents: 0, totalCents: 150001, paidCents: 150000, balanceCents: 1 });
     expect(query.mock.calls[0][1]).toEqual(["alice", 7, 2025, JSON.stringify(input.positions)]);
+  });
+
+  it("persists both cost types and excludes non-allocable costs from the tenant balance", async () => {
+    const { app, query } = setup();
+    const mixed = { positions: [
+      { category: "Water", amountCents: 50001 },
+      { category: "water", amountCents: 12000, nonAllocable: true, subPositions: [{ category: "Repair", amountCents: 10000 }] }
+    ] };
+    query.mockResolvedValueOnce({ rows: [{ ...row, ...mixed }] } as never);
+    const response = await request(app).post(path).set("Authorization", "Bearer " + "valid").send(mixed);
+    expect(response.status).toBe(201);
+    expect(response.body).toMatchObject({ ...mixed, allocableCents: 50001, nonAllocableCents: 12000, totalCents: 62001, paidCents: 150000, balanceCents: -99999 });
+    expect(query.mock.calls[0][1]).toEqual(["alice", 7, 2025, JSON.stringify(mixed.positions)]);
   });
 
   it("round-trips sub-positions without counting them twice", async () => {
@@ -96,6 +109,8 @@ describe("utility bill API", () => {
     { ...input, positions: [{ category: "Water", amountCents: 1 }, { category: " water ", amountCents: 2 }] },
     { ...input, positions: [{ category: " ", amountCents: 1 }] },
     { ...input, positions: [{ category: "Water", amountCents: 1.5 }] },
+    { positions: [{ category: "Water", amountCents: 1, nonAllocable: "true" }] },
+    { positions: [{ category: "Water", amountCents: 1, nonAllocable: true }, { category: " water ", amountCents: 2, nonAllocable: true }] },
     { positions: [{ category: "Water", amountCents: 10, subPositions: [{ category: "Cold", amountCents: 11 }] }] },
     { positions: [{ category: "Water", amountCents: 10, subPositions: [{ category: "Cold", amountCents: 5 }, { category: " cold ", amountCents: 5 }] }] },
     { positions: [{ category: "Water", amountCents: 10, subPositions: [{ category: "Cold", amountCents: -1 }] }] },

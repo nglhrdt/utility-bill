@@ -37,12 +37,15 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("utility bills PostgreSQL integr
       expect((await request(app).put(`/api/assets/${assetId}/fees`).set("Authorization", "Bearer " + "alice").send({ feeChanges })).status).toBe(204);
       expect((await request(app).put(`/api/assets/${assetId}/fees`).set("Authorization", "Bearer " + "bob").send({ feeChanges })).status).toBe(404);
       const input = {
-        positions: [{ category: "Water", amountCents: 50000, subPositions: [{ category: "Cold", amountCents: 30000 }] }]
+        positions: [
+          { category: "Water", amountCents: 50000, subPositions: [{ category: "Cold", amountCents: 30000 }] },
+          { category: "Repair", amountCents: 10000, nonAllocable: true }
+        ]
       };
       const path = `/api/utility-bills/${assetId}`;
       const created = await request(app).post(`${path}/2025`).set("Authorization", "Bearer alice").send(input);
       expect(created.status).toBe(201);
-      expect(created.body).toMatchObject({ totalCents: 50000, paidCents: 30000, balanceCents: 20000 });
+      expect(created.body).toMatchObject({ allocableCents: 50000, nonAllocableCents: 10000, totalCents: 60000, paidCents: 30000, balanceCents: 20000 });
       expect((await request(app).post(`${path}/2025`).set("Authorization", "Bearer alice").send(input)).status).toBe(409);
       expect((await request(app).post(`${path}/2024`).set("Authorization", "Bearer alice").send(input)).status).toBe(201);
       const updated = { ...input, positions: [{ category: "Water", amountCents: 20000 }] };
