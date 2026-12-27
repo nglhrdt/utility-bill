@@ -43,6 +43,19 @@ describe("utility bill API", () => {
     expect(query.mock.calls[0][1]).toEqual(["alice", 7, 2025, JSON.stringify(input.positions)]);
   });
 
+  it("round-trips sub-positions without counting them twice", async () => {
+    const { app, query } = setup();
+    const split = { positions: [{ category: "Water", amountCents: 50001, subPositions: [
+      { category: "Cold", amountCents: 30000 }, { category: "Warm", amountCents: 20001 }
+    ] }] };
+    query.mockResolvedValueOnce({ rows: [{ ...row, ...split }] } as never);
+    const response = await request(app).post(path).set("Authorization", "Bearer " + "valid").send(split);
+    expect(response.status).toBe(201);
+    expect(response.body.positions).toEqual(split.positions);
+    expect(response.body.totalCents).toBe(50001);
+    expect(query.mock.calls[0][1]).toEqual(["alice", 7, 2025, JSON.stringify(split.positions)]);
+  });
+
   it("counts months before the first fee as zero and ignores later years", async () => {
     const { app, query } = setup();
     query.mockResolvedValueOnce({ rows: [{ ...row, feeChanges: [{ year: 2025, month: 7, amountCents: 1000 }, { year: 2026, month: 1, amountCents: 2000 }] }] } as never);
@@ -83,6 +96,9 @@ describe("utility bill API", () => {
     { ...input, positions: [{ category: "Water", amountCents: 1 }, { category: " water ", amountCents: 2 }] },
     { ...input, positions: [{ category: " ", amountCents: 1 }] },
     { ...input, positions: [{ category: "Water", amountCents: 1.5 }] },
+    { positions: [{ category: "Water", amountCents: 10, subPositions: [{ category: "Cold", amountCents: 11 }] }] },
+    { positions: [{ category: "Water", amountCents: 10, subPositions: [{ category: "Cold", amountCents: 5 }, { category: " cold ", amountCents: 5 }] }] },
+    { positions: [{ category: "Water", amountCents: 10, subPositions: [{ category: "Cold", amountCents: -1 }] }] },
     { ...input, feeChanges: [{ month: 1, amountCents: 1 }] },
     { ...input, owner: "bob" }
   ])("rejects malformed billing input", async (invalid) => {

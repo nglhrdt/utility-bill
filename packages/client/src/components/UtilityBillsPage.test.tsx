@@ -164,6 +164,81 @@ describe("UtilityBillsPage", () => {
     })));
   });
 
+  it("defaults each sub-position to the unassigned amount and saves allocations", async () => {
+    const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
+      if (url === "/api/assets") return new Response(JSON.stringify([asset]));
+      if (init?.method === "POST") return new Response(JSON.stringify(bills[0]), { status: 201 });
+      return new Response(JSON.stringify([]));
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    renderPage();
+    fireEvent.change(await screen.findByLabelText("Asset"), { target: { value: "7" } });
+    await screen.findByText("No utility bills have been added for this asset.");
+    fireEvent.change(screen.getByLabelText("Year"), { target: { value: "2025" } });
+    fireEvent.click(screen.getByRole("button", { name: "Add position" }));
+    fireEvent.change(screen.getByLabelText("Position 1 category"), { target: { value: "Water" } });
+    fireEvent.change(screen.getByLabelText("Position 1 amount (EUR)"), { target: { value: "100.01" } });
+    fireEvent.click(screen.getByRole("button", { name: "Add sub-position to position 1" }));
+    expect(screen.getByLabelText("Position 1 sub-position 1 amount (EUR)")).toHaveValue(100.01);
+    fireEvent.change(screen.getByLabelText("Position 1 sub-position 1 category"), { target: { value: "Cold" } });
+    fireEvent.change(screen.getByLabelText("Position 1 sub-position 1 amount (EUR)"), { target: { value: "40.02" } });
+    expect(screen.getByText("Unassigned: €59.99")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Add sub-position to position 1" }));
+    expect(screen.getByLabelText("Position 1 sub-position 2 amount (EUR)")).toHaveValue(59.99);
+    fireEvent.change(screen.getByLabelText("Position 1 sub-position 2 category"), { target: { value: "Warm" } });
+    fireEvent.click(screen.getByRole("button", { name: "Create bill" }));
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledWith("/api/utility-bills/7/2025", expect.objectContaining({
+      method: "POST",
+      body: JSON.stringify({ positions: [{ category: "Water", amountCents: 10001, subPositions: [
+        { category: "Cold", amountCents: 4002 }, { category: "Warm", amountCents: 5999 }
+      ] }] })
+    })));
+  });
+
+  it("rejects over-allocation and duplicate sub-position names and restores amounts on removal", async () => {
+    const fetchMock = vi.fn(async (url: string) => new Response(JSON.stringify(url === "/api/assets" ? [asset] : [])));
+    vi.stubGlobal("fetch", fetchMock);
+    renderPage();
+    fireEvent.change(await screen.findByLabelText("Asset"), { target: { value: "7" } });
+    await screen.findByText("No utility bills have been added for this asset.");
+    fireEvent.click(screen.getByRole("button", { name: "Add position" }));
+    fireEvent.change(screen.getByLabelText("Position 1 category"), { target: { value: "Water" } });
+    fireEvent.change(screen.getByLabelText("Position 1 amount (EUR)"), { target: { value: "10" } });
+    fireEvent.click(screen.getByRole("button", { name: "Add sub-position to position 1" }));
+    fireEvent.change(screen.getByLabelText("Position 1 sub-position 1 category"), { target: { value: "Cold" } });
+    fireEvent.change(screen.getByLabelText("Position 1 sub-position 1 amount (EUR)"), { target: { value: "5" } });
+    fireEvent.click(screen.getByRole("button", { name: "Add sub-position to position 1" }));
+    fireEvent.change(screen.getByLabelText("Position 1 sub-position 2 category"), { target: { value: "cold" } });
+    fireEvent.click(screen.getByRole("button", { name: "Create bill" }));
+    expect(screen.getByRole("alert")).toHaveTextContent("Sub-position names must be unique");
+    fireEvent.change(screen.getByLabelText("Position 1 sub-position 2 category"), { target: { value: "Warm" } });
+    fireEvent.change(screen.getByLabelText("Position 1 amount (EUR)"), { target: { value: "9" } });
+    fireEvent.click(screen.getByRole("button", { name: "Create bill" }));
+    expect(screen.getByRole("alert")).toHaveTextContent("amounts must not exceed");
+    expect(screen.getByRole("button", { name: "Add sub-position to position 1" })).toBeDisabled();
+    fireEvent.click(screen.getByRole("button", { name: "Remove position 1 sub-position 2" }));
+    expect(screen.getByText("Unassigned: €4.00")).toBeInTheDocument();
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it("compares, edits and copies saved sub-positions", async () => {
+    const splitBill = { ...bills[0], positions: [{ category: "Water", amountCents: 50000, subPositions: [{ category: "Cold", amountCents: 20000 }] }] };
+    const otherBill = { ...bills[1], positions: [{ category: "water", amountCents: 40000, subPositions: [{ category: "cold", amountCents: 15000 }] }] };
+    vi.stubGlobal("fetch", vi.fn(async (url: string) => new Response(JSON.stringify(url === "/api/assets" ? [asset] : [splitBill, otherBill]))));
+    renderPage();
+    fireEvent.change(await screen.findByLabelText("Asset"), { target: { value: "7" } });
+    const row = (await screen.findByRole("rowheader", { name: "↳ Cold" })).closest("tr")!;
+    expect(within(row).getByText("€200.00")).toBeInTheDocument();
+    expect(within(row).getByText("€150.00")).toBeInTheDocument();
+    expect(within(row).getByText("+€50.00")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Edit 2025" }));
+    expect(screen.getByLabelText("Position 1 sub-position 1 category")).toHaveValue("Cold");
+    expect(screen.getByLabelText("Position 1 sub-position 1 amount (EUR)")).toHaveValue(200);
+    fireEvent.click(screen.getByRole("button", { name: "Copy 2025" }));
+    expect(screen.getByLabelText("Position 1 sub-position 1 category")).toHaveValue("Cold");
+    expect(screen.getByLabelText("Position 1 sub-position 1 amount (EUR)")).toHaveValue(200);
+  });
+
   it("rejects duplicate categories without submitting", async () => {
     const fetchMock = vi.fn(async (url: string) => new Response(JSON.stringify(url === "/api/assets" ? [asset] : [])));
     vi.stubGlobal("fetch", fetchMock);

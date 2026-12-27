@@ -7,15 +7,23 @@ import type { UtilityBillService } from "../utility-bill-service.js";
 import { createAuthenticatedRouter } from "./authenticated.js";
 
 const amount = z.number().int().min(0).max(100_000_000);
+const subPositionSchema = z.strictObject({
+  category: z.string().trim().min(1).max(100),
+  amountCents: amount
+});
+const uniqueCategories = (positions: { category: string }[]) => {
+  const names = positions.map((position) => position.category.toLocaleLowerCase("en-US"));
+  return new Set(names).size === names.length;
+};
 const billSchema = z.strictObject({
   positions: z.array(z.strictObject({
     category: z.string().trim().min(1).max(100),
-    amountCents: amount
-  })).max(100)
-}).refine(({ positions }) => {
-  const names = positions.map((position) => position.category.toLocaleLowerCase("en-US"));
-  return new Set(names).size === names.length;
-});
+    amountCents: amount,
+    subPositions: z.array(subPositionSchema).max(100).optional()
+  }).refine(({ amountCents, subPositions = [] }) =>
+    uniqueCategories(subPositions) && subPositions.reduce((sum, item) => sum + item.amountCents, 0) <= amountCents
+  )).max(100)
+}).refine(({ positions }) => uniqueCategories(positions));
 
 const assetIdSchema = z.string().regex(/^[1-9]\d*$/).transform(Number).pipe(z.number().int().positive().max(2147483647));
 const yearSchema = z.string().regex(/^\d{4}$/).transform(Number).pipe(z.number().int().min(1900).max(9999));
@@ -42,7 +50,7 @@ export function createUtilityBillsRouter(auth: AuthService, users: UserRepositor
     const year = yearSchema.safeParse(req.params.year);
     const input = billSchema.safeParse(req.body);
     if (!assetId.success || !year.success || !input.success) {
-      res.status(400).json(error("INVALID_INPUT", "Invalid bill: use unique categories and valid amounts"));
+      res.status(400).json(error("INVALID_INPUT", "Invalid bill: use unique categories and valid amounts; sub-position amounts must not exceed their position"));
       return;
     }
     const result = await bills.create(res.locals.identity.sub, assetId.data, year.data, input.data);
@@ -56,7 +64,7 @@ export function createUtilityBillsRouter(auth: AuthService, users: UserRepositor
     const year = yearSchema.safeParse(req.params.year);
     const input = billSchema.safeParse(req.body);
     if (!assetId.success || !year.success || !input.success) {
-      res.status(400).json(error("INVALID_INPUT", "Invalid bill: use unique categories and valid amounts"));
+      res.status(400).json(error("INVALID_INPUT", "Invalid bill: use unique categories and valid amounts; sub-position amounts must not exceed their position"));
       return;
     }
     const result = await bills.update(res.locals.identity.sub, assetId.data, year.data, input.data);

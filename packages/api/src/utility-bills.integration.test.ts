@@ -37,7 +37,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("utility bills PostgreSQL integr
       expect((await request(app).put(`/api/assets/${assetId}/fees`).set("Authorization", "Bearer " + "alice").send({ feeChanges })).status).toBe(204);
       expect((await request(app).put(`/api/assets/${assetId}/fees`).set("Authorization", "Bearer " + "bob").send({ feeChanges })).status).toBe(404);
       const input = {
-        positions: [{ category: "Water", amountCents: 50000 }]
+        positions: [{ category: "Water", amountCents: 50000, subPositions: [{ category: "Cold", amountCents: 30000 }] }]
       };
       const path = `/api/utility-bills/${assetId}`;
       const created = await request(app).post(`${path}/2025`).set("Authorization", "Bearer alice").send(input);
@@ -49,6 +49,7 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("utility bills PostgreSQL integr
       expect((await request(app).put(`${path}/2025`).set("Authorization", "Bearer alice").send(updated)).body.balanceCents).toBe(-10000);
       const listed = await request(app).get(path).set("Authorization", "Bearer alice");
       expect(listed.body.map((bill: { year: number }) => bill.year)).toEqual([2025, 2024]);
+      expect(listed.body[1].positions).toEqual(input.positions);
       expect(listed.body[1].paidCents).toBe(2000);
       expect((await request(app).put(`/api/assets/${assetId}/fees`).set("Authorization", "Bearer " + "alice").send({
         feeChanges: [{ year: 2025, month: 1, amountCents: 1000 }]

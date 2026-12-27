@@ -394,6 +394,21 @@ components:
                 maxLength: 100
               amountCents:
                 $ref: "#/components/schemas/AmountCents"
+              subPositions:
+                type: array
+                maxItems: 100
+                description: Optional allocation of the position amount. Categories are trimmed and unique within this position ignoring case; their amounts must sum to no more than the parent amount. Sub-positions are not added again to the bill total.
+                items:
+                  type: object
+                  additionalProperties: false
+                  required: [category, amountCents]
+                  properties:
+                    category:
+                      type: string
+                      minLength: 1
+                      maxLength: 100
+                    amountCents:
+                      $ref: "#/components/schemas/AmountCents"
     FeeChanges:
       type: array
       maxItems: 1200
