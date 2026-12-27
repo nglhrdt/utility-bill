@@ -2,7 +2,9 @@ import type { SaveUtilityBill, UtilityBill } from "@utility-bill/shared";
 import type { BillData, UtilityBillRepository } from "./repositories.js";
 
 function calculateBill(bill: BillData): UtilityBill {
-  const totalCents = bill.positions.reduce((sum, position) => sum + position.amountCents, 0);
+  const allocableCents = bill.positions.reduce((sum, position) => sum + (position.nonAllocable ? 0 : position.amountCents), 0);
+  const nonAllocableCents = bill.positions.reduce((sum, position) => sum + (position.nonAllocable ? position.amountCents : 0), 0);
+  const totalCents = allocableCents + nonAllocableCents;
   let paidCents = 0;
   let currentFee = 0;
   for (let month = 1; month <= 12; month++) {
@@ -12,7 +14,7 @@ function calculateBill(bill: BillData): UtilityBill {
     paidCents += currentFee;
   }
   const { feeChanges: _feeChanges, ...result } = bill;
-  return { ...result, totalCents, paidCents, balanceCents: totalCents - paidCents };
+  return { ...result, allocableCents, nonAllocableCents, totalCents, paidCents, balanceCents: allocableCents - paidCents };
 }
 
 export class UtilityBillService {

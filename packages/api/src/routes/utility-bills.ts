@@ -19,11 +19,13 @@ const billSchema = z.strictObject({
   positions: z.array(z.strictObject({
     category: z.string().trim().min(1).max(100),
     amountCents: amount,
+    nonAllocable: z.boolean().optional(),
     subPositions: z.array(subPositionSchema).max(100).optional()
   }).refine(({ amountCents, subPositions = [] }) =>
     uniqueCategories(subPositions) && subPositions.reduce((sum, item) => sum + item.amountCents, 0) <= amountCents
   )).max(100)
-}).refine(({ positions }) => uniqueCategories(positions));
+}).refine(({ positions }) => uniqueCategories(positions.filter((position) => !position.nonAllocable)) &&
+  uniqueCategories(positions.filter((position) => position.nonAllocable)));
 
 const assetIdSchema = z.string().regex(/^[1-9]\d*$/).transform(Number).pipe(z.number().int().positive().max(2147483647));
 const yearSchema = z.string().regex(/^\d{4}$/).transform(Number).pipe(z.number().int().min(1900).max(9999));

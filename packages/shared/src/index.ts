@@ -60,6 +60,7 @@ export interface BillSubPosition {
 }
 
 export interface BillPosition extends BillSubPosition {
+  nonAllocable?: boolean;
   subPositions?: BillSubPosition[];
 }
 
@@ -76,6 +77,8 @@ export interface SaveUtilityBill {
 export interface UtilityBill extends SaveUtilityBill {
   assetId: number;
   year: number;
+  allocableCents: number;
+  nonAllocableCents: number;
   totalCents: number;
   paidCents: number;
   balanceCents: number;

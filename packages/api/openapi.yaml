@@ -382,7 +382,7 @@ components:
         positions:
           type: array
           maxItems: 100
-          description: Categories are trimmed and unique per bill ignoring case; matching names are compared across years.
+          description: Categories are trimmed and unique within each cost type ignoring case; matching names and cost types are compared across years.
           items:
             type: object
             additionalProperties: false
@@ -394,6 +394,10 @@ components:
                 maxLength: 100
               amountCents:
                 $ref: "#/components/schemas/AmountCents"
+              nonAllocable:
+                type: boolean
+                default: false
+                description: Whether this position is a non-allocable cost. Omitted values are allocable.
               subPositions:
                 type: array
                 maxItems: 100
@@ -435,7 +439,7 @@ components:
       description: Amount in euro cents.
     UtilityBill:
       type: object
-      required: [assetId, year, positions, totalCents, paidCents, balanceCents]
+      required: [assetId, year, positions, allocableCents, nonAllocableCents, totalCents, paidCents, balanceCents]
       properties:
         assetId:
           type: integer
@@ -443,6 +447,12 @@ components:
           type: integer
         positions:
           $ref: "#/components/schemas/SaveUtilityBill/properties/positions"
+        allocableCents:
+          type: integer
+          description: Sum of allocable position amounts in cents.
+        nonAllocableCents:
+          type: integer
+          description: Sum of non-allocable position amounts in cents.
         totalCents:
           type: integer
           description: Sum of position amounts in cents.
@@ -451,7 +461,7 @@ components:
           description: Sum of the asset's monthly fees for the year in cents, recalculated from its current fee history.
         balanceCents:
           type: integer
-          description: Total minus fees in cents; negative is a tenant credit.
+          description: Allocable costs minus fees in cents; negative is a tenant credit.
     UserReference:
       type: ["integer", "null"]
       minimum: 1

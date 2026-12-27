@@ -11,7 +11,7 @@ const bill = {
   assetId: 7, year: 2025, ...input,
   feeChanges: [{ year: 2025, month: 7, amountCents: 1000 }, { year: 2026, month: 1, amountCents: 2000 }]
 };
-const calculatedBill = { assetId: 7, year: 2025, ...input, totalCents: 15000, paidCents: 6000, balanceCents: 9000 };
+const calculatedBill = { assetId: 7, year: 2025, ...input, allocableCents: 15000, nonAllocableCents: 0, totalCents: 15000, paidCents: 6000, balanceCents: 9000 };
 
 function repositories() {
   const assets = {
