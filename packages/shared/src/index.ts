@@ -54,9 +54,13 @@ export interface Asset extends CreateAsset {
   feeChanges: MonthlyFeeChange[];
 }
 
-export interface BillPosition {
+export interface BillSubPosition {
   category: string;
   amountCents: number;
+}
+
+export interface BillPosition extends BillSubPosition {
+  subPositions?: BillSubPosition[];
 }
 
 export interface MonthlyFeeChange {
