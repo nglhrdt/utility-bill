@@ -1,5 +1,6 @@
 import { Fragment, useId, useState, type FormEvent } from "react";
 import type { SaveUtilityBill, UtilityBill } from "@utility-bill/shared";
+import { Tabs } from "radix-ui";
 import { useAssets } from "../hooks/useAssets";
 import { useSaveUtilityBill, useUtilityBills } from "../hooks/useUtilityBills";
 import { Button } from "./ui/button";
@@ -71,8 +72,8 @@ function BillComparison({ bills, onSelect }: { bills: UtilityBill[]; onSelect: (
   const to = bills.length > 1 ? orderedBills.find((bill) => bill.year === toYear) ?? orderedBills[0] : undefined;
   const categories = new Map<string, string>();
   for (const bill of bills) for (const position of bill.positions) {
-    const key = position.category.toLocaleLowerCase("en-US");
-    if (!categories.has(key)) categories.set(key, position.category);
+    const key = `${position.nonAllocable ? "non-allocable" : "allocable"}:${position.category.toLocaleLowerCase("en-US")}`;
+    if (!categories.has(key)) categories.set(key, `${position.category}${position.nonAllocable ? " (non-allocable)" : ""}`);
   }
   return <Card>
     <CardHeader><CardTitle>Compare years</CardTitle></CardHeader>
@@ -97,7 +98,8 @@ function BillComparison({ bills, onSelect }: { bills: UtilityBill[]; onSelect: (
           <thead><tr><th scope="col">Position</th>{bills.map((bill) => <th key={bill.year} scope="col">{bill.year}</th>)}{from && to && <th scope="col">Difference ({to.year} − {from.year})</th>}</tr></thead>
           <tbody>
             {[...categories].map(([key, name]) => {
-              const findPosition = (bill: UtilityBill) => bill.positions.find((item) => item.category.toLocaleLowerCase("en-US") === key);
+              const findPosition = (bill: UtilityBill) => bill.positions.find((item) =>
+                `${item.nonAllocable ? "non-allocable" : "allocable"}:${item.category.toLocaleLowerCase("en-US")}` === key);
               const children = new Map<string, string>();
               for (const bill of bills) for (const child of findPosition(bill)?.subPositions ?? []) {
                 const childKey = child.category.toLocaleLowerCase("en-US");
@@ -117,9 +119,11 @@ function BillComparison({ bills, onSelect }: { bills: UtilityBill[]; onSelect: (
                 })}
               </Fragment>;
             })}
+            <tr><th scope="row">Allocable costs</th>{bills.map((bill) => <td key={bill.year}>{euros(bill.allocableCents)}</td>)}{from && to && <td>{difference(to.allocableCents - from.allocableCents)}</td>}</tr>
+            <tr><th scope="row">Non-allocable costs</th>{bills.map((bill) => <td key={bill.year}>{euros(bill.nonAllocableCents)}</td>)}{from && to && <td>{difference(to.nonAllocableCents - from.nonAllocableCents)}</td>}</tr>
             <tr><th scope="row">Total costs</th>{bills.map((bill) => <td key={bill.year}>{euros(bill.totalCents)}</td>)}{from && to && <td>{difference(to.totalCents - from.totalCents)}</td>}</tr>
             <tr><th scope="row">Tenant fees</th>{bills.map((bill) => <td key={bill.year}>{euros(bill.paidCents)}</td>)}{from && to && <td>{difference(to.paidCents - from.paidCents)}</td>}</tr>
-            <tr><th scope="row">Balance (costs − fees)</th>{bills.map((bill) => <td key={bill.year}>{euros(bill.balanceCents)}</td>)}{from && to && <td>{difference(to.balanceCents - from.balanceCents)}</td>}</tr>
+            <tr><th scope="row">Balance (allocable costs − fees)</th>{bills.map((bill) => <td key={bill.year}>{euros(bill.balanceCents)}</td>)}{from && to && <td>{difference(to.balanceCents - from.balanceCents)}</td>}</tr>
             <tr><th scope="row">Edit</th>{bills.map((bill) => <td key={bill.year}><Button type="button" variant="outline" onClick={() => onSelect(bill, true)}>Edit {bill.year}</Button></td>)}{from && to && <td />}</tr>
             <tr><th scope="row">Copy</th>{bills.map((bill) => <td key={bill.year}><Button type="button" variant="outline" onClick={() => onSelect(bill, false)}>Copy {bill.year}</Button></td>)}{from && to && <td />}</tr>
           </tbody>
@@ -132,6 +136,7 @@ function BillComparison({ bills, onSelect }: { bills: UtilityBill[]; onSelect: (
 
 type SubPositionInput = { category: string; amount: string };
 type PositionInput = SubPositionInput & { subPositions: SubPositionInput[] };
+type CostType = "allocable" | "non-allocable";
 
 function BillForm({ assetId, accessToken, selectedBill, bills, onSaved, onCancel }: {
   assetId: number; accessToken: string; selectedBill: { bill: UtilityBill; editing: boolean } | null; bills: UtilityBill[]; onSaved: () => void; onCancel: () => void;
@@ -140,21 +145,30 @@ function BillForm({ assetId, accessToken, selectedBill, bills, onSaved, onCancel
   const bill = selectedBill?.bill;
   const editing = selectedBill?.editing ?? false;
   const [year, setYear] = useState(editing ? String(bill!.year) : bill ? "" : String(new Date().getFullYear()));
-  const [positions, setPositions] = useState<PositionInput[]>(bill?.positions.map((position) => ({
-    category: position.category, amount: decimal(position.amountCents),
-    subPositions: (position.subPositions ?? []).map((child) => ({ category: child.category, amount: decimal(child.amountCents) }))
-  })) ?? []);
+  const [costType, setCostType] = useState<CostType>("allocable");
+  const [costs, setCosts] = useState<Record<CostType, PositionInput[]>>(() => ({
+    allocable: (bill?.positions ?? []).filter((position) => !position.nonAllocable).map(toInput),
+    "non-allocable": (bill?.positions ?? []).filter((position) => position.nonAllocable).map(toInput)
+  }));
+  const positions = costs[costType];
+  const setPositions = (items: PositionInput[]) => setCosts((current) => ({ ...current, [costType]: items }));
   const [validation, setValidation] = useState("");
   const save = useSaveUtilityBill(accessToken, assetId);
-  const categories = [...new Set(bills.flatMap((item) => item.positions.map((position) => position.category)))];
+  const categories = [...new Set(bills.flatMap((item) => item.positions.filter((position) => !!position.nonAllocable === (costType === "non-allocable")).map((position) => position.category)))];
+  const costSum = (type: CostType): number | null => {
+    const amounts = costs[type].map((position) => cents(position.amount));
+    return amounts.every((amount) => amount !== null) ? amounts.reduce<number>((sum, amount) => sum + (amount ?? 0), 0) : null;
+  };
+  const allocableSum = costSum("allocable");
+  const nonAllocableSum = costSum("non-allocable");
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const positionValues = positions.map((position) => ({
-      category: position.category.trim(), amountCents: cents(position.amount),
+    const positionValues = (["allocable", "non-allocable"] as const).flatMap((type) => costs[type].map((position) => ({
+      category: position.category.trim(), amountCents: cents(position.amount), nonAllocable: type === "non-allocable",
       subPositions: position.subPositions.map((child) => ({ category: child.category.trim(), amountCents: cents(child.amount) }))
-    }));
-    const names = positionValues.map((position) => position.category.toLocaleLowerCase("en-US"));
+    })));
+    const names = positionValues.map((position) => `${position.nonAllocable}:${position.category.toLocaleLowerCase("en-US")}`);
     const validChildren = positionValues.every((position) => {
       const childNames = position.subPositions.map((child) => child.category.toLocaleLowerCase("en-US"));
       return position.subPositions.every((child) => child.category.length > 0 && child.category.length <= 100 && hasAmount(child)) &&
@@ -169,6 +183,7 @@ function BillForm({ assetId, accessToken, selectedBill, bills, onSaved, onCancel
     const input: SaveUtilityBill = {
       positions: positionValues.map((position) => ({
         category: position.category, amountCents: position.amountCents!,
+        ...(position.nonAllocable ? { nonAllocable: true } : {}),
         ...(position.subPositions.length ? { subPositions: position.subPositions.map((child) => ({ category: child.category, amountCents: child.amountCents! })) } : {})
       }))
     };
@@ -185,6 +200,12 @@ function BillForm({ assetId, accessToken, selectedBill, bills, onSaved, onCancel
           <Field><FieldLabel htmlFor={`${id}-year`}>Year</FieldLabel>
             <Input id={`${id}-year`} type="number" min="1900" max="9999" required disabled={editing || save.isPending} value={year} onChange={(event) => setYear(event.target.value)} />
           </Field>
+          <Tabs.Root value={costType} onValueChange={(value) => setCostType(value as CostType)}>
+          <Tabs.List aria-label="Cost type" className="flex flex-wrap gap-2">
+            <Tabs.Trigger value="allocable" className="rounded-md border px-3 py-2 data-[state=active]:bg-primary data-[state=active]:text-primary-foreground">Allocable costs</Tabs.Trigger>
+            <Tabs.Trigger value="non-allocable" className="rounded-md border px-3 py-2 data-[state=active]:bg-primary data-[state=active]:text-primary-foreground">Non-allocable costs</Tabs.Trigger>
+          </Tabs.List>
+          <Tabs.Content value={costType}>
           <FieldSet><FieldLegend>Positions</FieldLegend>
             <datalist id={`${id}-categories`}>{categories.map((name) => <option key={name} value={name} />)}</datalist>
             {positions.map((position, index) => {
@@ -218,8 +239,13 @@ function BillForm({ assetId, accessToken, selectedBill, bills, onSaved, onCancel
               <Button type="button" variant="outline" onClick={() => setPositions(positions.filter((_, i) => i !== index))}>Remove position {index + 1}</Button>
             </FieldGroup>;
             })}
-            <Button type="button" variant="outline" disabled={positions.length >= 100} onClick={() => setPositions([...positions, { category: "", amount: "", subPositions: [] }])}>Add position</Button>
+            <Button type="button" variant="outline" disabled={costs.allocable.length + costs["non-allocable"].length >= 100} onClick={() => setPositions([...positions, { category: "", amount: "", subPositions: [] }])}>Add position</Button>
           </FieldSet>
+          </Tabs.Content>
+          </Tabs.Root>
+          <p>Allocable costs: {allocableSum === null ? "—" : euros(allocableSum)}</p>
+          <p>Non-allocable costs: {nonAllocableSum === null ? "—" : euros(nonAllocableSum)}</p>
+          <p>Total costs: {allocableSum === null || nonAllocableSum === null ? "—" : euros(allocableSum + nonAllocableSum)}</p>
           <p>Tenant fees are managed on the asset and applied automatically.</p>
           {validation && <p role="alert">{validation}</p>}
           {save.isError && <p role="alert">{save.error.message}</p>}
@@ -230,4 +256,11 @@ function BillForm({ assetId, accessToken, selectedBill, bills, onSaved, onCancel
       </form>
     </CardContent>
   </Card>;
+}
+
+function toInput(position: UtilityBill["positions"][number]): PositionInput {
+  return {
+    category: position.category, amount: decimal(position.amountCents),
+    subPositions: (position.subPositions ?? []).map((child) => ({ category: child.category, amount: decimal(child.amountCents) }))
+  };
 }

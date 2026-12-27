@@ -6,8 +6,8 @@ import { UtilityBillsPage } from "./UtilityBillsPage";
 
 const asset = { id: 7, type: "house", postalAddress: "1 Main St", landlordId: null, tenantId: 1, landlordName: "Alice", tenantName: "Bob", feeChanges: [] };
 const bills = [
-  { assetId: 7, year: 2025, positions: [{ category: "Water", amountCents: 50000 }], feeChanges: [{ month: 1, amountCents: 1000 }], totalCents: 50000, paidCents: 12000, balanceCents: 38000 },
-  { assetId: 7, year: 2024, positions: [{ category: "water", amountCents: 40000 }], feeChanges: [{ month: 1, amountCents: 1000 }], totalCents: 40000, paidCents: 12000, balanceCents: 28000 }
+  { assetId: 7, year: 2025, positions: [{ category: "Water", amountCents: 50000 }], feeChanges: [{ month: 1, amountCents: 1000 }], allocableCents: 50000, nonAllocableCents: 0, totalCents: 50000, paidCents: 12000, balanceCents: 38000 },
+  { assetId: 7, year: 2024, positions: [{ category: "water", amountCents: 40000 }], feeChanges: [{ month: 1, amountCents: 1000 }], allocableCents: 40000, nonAllocableCents: 0, totalCents: 40000, paidCents: 12000, balanceCents: 28000 }
 ];
 
 function renderPage() {
@@ -113,7 +113,7 @@ describe("UtilityBillsPage", () => {
     expect(within(screen.getByRole("rowheader", { name: "Waste" }).closest("tr")!).getByText("-€30.00")).toBeInTheDocument();
     expect(within(screen.getByRole("rowheader", { name: "Total costs" }).closest("tr")!).getByText("-€29.99")).toBeInTheDocument();
     expect(within(screen.getByRole("rowheader", { name: "Tenant fees" }).closest("tr")!).getByText("-€60.00")).toBeInTheDocument();
-    expect(within(screen.getByRole("rowheader", { name: "Balance (costs − fees)" }).closest("tr")!).getByText("+€30.01")).toBeInTheDocument();
+    expect(within(screen.getByRole("rowheader", { name: "Balance (allocable costs − fees)" }).closest("tr")!).getByText("+€30.01")).toBeInTheDocument();
     fireEvent.change(to, { target: { value: "2020" } });
     expect(screen.getByRole("columnheader", { name: "Difference (2020 − 2020)" })).toBeInTheDocument();
     expect(within(screen.getByRole("rowheader", { name: "Water" }).closest("tr")!).getByText("€0.00")).toBeInTheDocument();
@@ -162,6 +162,75 @@ describe("UtilityBillsPage", () => {
       method: "POST",
       body: JSON.stringify({ positions: [{ category: "Water", amountCents: 50001 }] })
     })));
+  });
+
+  it("keeps both tabs independent and saves their costs together", async () => {
+      const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
+        if (url === "/api/assets") return new Response(JSON.stringify([asset]));
+        if (init?.method === "POST") return new Response(JSON.stringify(bills[0]), { status: 201 });
+        return new Response(JSON.stringify([]));
+      });
+      vi.stubGlobal("fetch", fetchMock);
+      renderPage();
+      fireEvent.change(await screen.findByLabelText("Asset"), { target: { value: "7" } });
+      await screen.findByText("No utility bills have been added for this asset.");
+      fireEvent.change(screen.getByLabelText("Year"), { target: { value: "2025" } });
+      fireEvent.click(screen.getByRole("button", { name: "Add position" }));
+      fireEvent.change(screen.getByLabelText("Position 1 category"), { target: { value: "Water" } });
+      fireEvent.change(screen.getByLabelText("Position 1 amount (EUR)"), { target: { value: "10.50" } });
+      fireEvent.mouseDown(screen.getByRole("tab", { name: "Non-allocable costs" }), { button: 0 });
+      fireEvent.click(screen.getByRole("button", { name: "Add position" }));
+      fireEvent.change(screen.getByLabelText("Position 1 category"), { target: { value: "Water" } });
+      fireEvent.change(screen.getByLabelText("Position 1 amount (EUR)"), { target: { value: "5.25" } });
+      fireEvent.click(screen.getByRole("button", { name: "Add sub-position to position 1" }));
+      fireEvent.change(screen.getByLabelText("Position 1 sub-position 1 category"), { target: { value: "Repair" } });
+      expect(screen.getByText("Allocable costs: €10.50")).toBeInTheDocument();
+      expect(screen.getByText("Non-allocable costs: €5.25")).toBeInTheDocument();
+      expect(screen.getByText("Total costs: €15.75")).toBeInTheDocument();
+      fireEvent.mouseDown(screen.getByRole("tab", { name: "Allocable costs" }), { button: 0 });
+      expect(screen.getByLabelText("Position 1 amount (EUR)")).toHaveValue(10.5);
+      fireEvent.click(screen.getByRole("button", { name: "Create bill" }));
+      await waitFor(() => expect(fetchMock).toHaveBeenCalledWith("/api/utility-bills/7/2025", expect.objectContaining({
+        method: "POST",
+        body: JSON.stringify({ positions: [
+          { category: "Water", amountCents: 1050 },
+          { category: "Water", amountCents: 525, nonAllocable: true, subPositions: [{ category: "Repair", amountCents: 525 }] }
+        ] })
+      })));
+  });
+
+  it("compares, edits and copies non-allocable positions separately", async () => {
+      const mixedBill = { ...bills[0], positions: [
+        ...bills[0].positions, { category: "Water", amountCents: 5000, nonAllocable: true, subPositions: [{ category: "Repair", amountCents: 3000 }] }
+      ], nonAllocableCents: 5000, totalCents: 55000 };
+      vi.stubGlobal("fetch", vi.fn(async (url: string) => new Response(JSON.stringify(url === "/api/assets" ? [asset] : [mixedBill, bills[1]]))));
+      renderPage();
+      fireEvent.change(await screen.findByLabelText("Asset"), { target: { value: "7" } });
+      const row = (await screen.findByRole("rowheader", { name: "Water (non-allocable)" })).closest("tr")!;
+      expect(within(row).getByText("€50.00")).toBeInTheDocument();
+      expect(within(row).getByText("+€50.00")).toBeInTheDocument();
+      expect(within(screen.getByRole("rowheader", { name: "Non-allocable costs" }).closest("tr")!).getByText("+€50.00")).toBeInTheDocument();
+      for (const action of ["Edit 2025", "Copy 2025"]) {
+        fireEvent.click(screen.getByRole("button", { name: action }));
+        fireEvent.mouseDown(screen.getByRole("tab", { name: "Non-allocable costs" }), { button: 0 });
+        expect(screen.getByLabelText("Position 1 amount (EUR)")).toHaveValue(50);
+        expect(screen.getByLabelText("Position 1 sub-position 1 category")).toHaveValue("Repair");
+      }
+  });
+
+  it("validates positions on the inactive tab before saving", async () => {
+    const fetchMock = vi.fn(async (url: string) => new Response(JSON.stringify(url === "/api/assets" ? [asset] : [])));
+    vi.stubGlobal("fetch", fetchMock);
+    renderPage();
+    fireEvent.change(await screen.findByLabelText("Asset"), { target: { value: "7" } });
+    await screen.findByText("No utility bills have been added for this asset.");
+    fireEvent.mouseDown(screen.getByRole("tab", { name: "Non-allocable costs" }), { button: 0 });
+    fireEvent.click(screen.getByRole("button", { name: "Add position" }));
+    expect(screen.getByText("Total costs: —")).toBeInTheDocument();
+    fireEvent.mouseDown(screen.getByRole("tab", { name: "Allocable costs" }), { button: 0 });
+    fireEvent.click(screen.getByRole("button", { name: "Create bill" }));
+    expect(screen.getByRole("alert")).toHaveTextContent("Use a valid year");
+    expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 
   it("defaults each sub-position to the unassigned amount and saves allocations", async () => {
