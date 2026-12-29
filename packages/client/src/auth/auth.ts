@@ -11,7 +11,7 @@ export function createUserManager(): UserManager {
     redirect_uri: (config ? config.oidcRedirectUri : import.meta.env.VITE_OIDC_REDIRECT_URI) ?? `${window.location.origin}/callback`,
     post_logout_redirect_uri: (config ? config.oidcPostLogoutRedirectUri : import.meta.env.VITE_OIDC_POST_LOGOUT_REDIRECT_URI) ?? window.location.origin,
     response_type: "code",
-    scope: "openid profile email",
+    scope: "openid profile email offline_access",
     automaticSilentRenew: true,
     userStore: new WebStorageStateStore({ store: window.sessionStorage })
   });

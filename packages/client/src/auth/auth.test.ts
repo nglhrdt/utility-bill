@@ -15,6 +15,7 @@ describe("browser OIDC configuration", () => {
     const settings = createUserManager().settings;
     expect(settings.authority).toBe("https://login.example/application/o/utility-bill/");
     expect(settings.client_id).toBe("runtime-client");
+    expect(settings.scope).toBe("openid profile email offline_access");
     expect(settings.redirect_uri).toBe(`${window.location.origin}/callback`);
     expect(settings.post_logout_redirect_uri).toBe(window.location.origin);
   });

@@ -9,13 +9,18 @@ export function useAuth() {
 
   useEffect(() => {
     let active = true;
-    userManager.getUser().then((stored) => {
+    userManager.getUser().then(async (stored) => {
+      if (!active) return;
+      const current = stored?.expired ? await userManager.signinSilent() : stored;
       if (active) {
-        setUser(stored);
+        setUser(current);
         setLoading(false);
       }
     }).catch(() => {
-      if (active) setLoading(false);
+      if (active) {
+        setLoginError("Unable to restore your session. Please log in again.");
+        setLoading(false);
+      }
     });
     const remove = userManager.events.addUserLoaded((loaded) => setUser(loaded));
     const removeUnload = userManager.events.addUserUnloaded(() => setUser(null));
