@@ -210,6 +210,8 @@ Configure the API and restart it:
 
 Authentik derives the issuer of the exchanged token from the host used to call the token endpoint, and Paperless rejects a mismatch. Use the same Authentik host in the token URL as in Paperless's `server_url`.
 
+If headless sign-in returns 401, the API log reports any recognized pending login steps, such as email verification or MFA, without logging response bodies or tokens. The absence of a recognized step does not identify the cause.
+
 ## shadcn/ui
 
 The client uses the Radix shadcn/ui configuration in `packages/client/components.json`. Run the CLI from the repository root with `npx shadcn@latest add <component> --cwd packages/client`. Tailwind's preflight reset is intentionally omitted to preserve the existing application styles. VS Code's shadcn MCP server is configured to run in the client package; start it from the MCP servers view when needed.

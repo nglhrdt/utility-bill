@@ -70,4 +70,48 @@ describe("PaperlessArchive", () => {
     const { archive } = setup(() => json({}, 403));
     await expect(archive.upload("user-token", upload)).rejects.toMatchObject({ reason: "denied" });
   });
+
+  it("reports only recognized pending Paperless login flows, without response data", async () => {
+    const request = vi.fn(async (input: string | URL | Request) =>
+      new URL(String(input)).pathname === "/application/o/token/"
+        ? json({ access_token: "paperless-jwt" })
+        : json({
+          data: { flows: [
+            { id: "verify_email", is_pending: true },
+            { id: "mfa_authenticate", is_pending: false },
+            { id: "secret-token", is_pending: true }
+          ] },
+          meta: { session_token: "secret-token" }
+        }, 401)
+    );
+    const archive = new PaperlessArchive(config, request);
+    await expect(archive.list("user-token", "tag")).rejects.toMatchObject({
+      reason: "denied",
+      cause: { message: "/api/auth/headless/app/v1/auth/provider/token responded with 401; pending login flows: verify_email" }
+    });
+  });
+
+  it("reports when a rejected login has no usable flow details", async () => {
+    const request = vi.fn(async (input: string | URL | Request) =>
+      new URL(String(input)).pathname === "/application/o/token/"
+        ? json({ access_token: "paperless-jwt" })
+        : new Response("secret-token", { status: 401 })
+    );
+    const archive = new PaperlessArchive(config, request);
+    await expect(archive.list("user-token", "tag")).rejects.toMatchObject({
+      reason: "denied",
+      cause: { message: "/api/auth/headless/app/v1/auth/provider/token responded with 401; login response could not be read as JSON" }
+    });
+  });
+
+  it("does not mistake available or unknown flows for a recognized pending step", async () => {
+    const request = vi.fn(async (input: string | URL | Request) =>
+      new URL(String(input)).pathname === "/application/o/token/"
+        ? json({ access_token: "paperless-jwt" })
+        : json({ data: { flows: [{ id: "verify_email" }, { id: "unknown", is_pending: true }] } }, 401)
+    );
+    await expect(new PaperlessArchive(config, request).list("user-token", "tag")).rejects.toMatchObject({
+      cause: { message: "/api/auth/headless/app/v1/auth/provider/token responded with 401; no recognized pending login flows" }
+    });
+  });
 });

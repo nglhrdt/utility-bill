@@ -1,6 +1,29 @@
 import type { PaperlessDocument, PaperlessUpload } from "@utility-bill/shared";
 import { ArchiveError, type ArchiveUpload, type DocumentArchive } from "./document-archive.js";
 
+const pendingLoginFlows = new Set([
+  "provider_signup", "verify_email", "verify_phone", "mfa_authenticate",
+  "mfa_signup_webauthn", "mfa_trust", "login_by_code", "reauthenticate", "reauthenticate_by_code"
+]);
+
+async function loginFlowDiagnostic(response: Response): Promise<string> {
+  let body: unknown;
+  try {
+    body = await response.json();
+  } catch {
+    return "login response could not be read as JSON";
+  }
+  if (!body || typeof body !== "object" || !("data" in body) ||
+      !body.data || typeof body.data !== "object" || !("flows" in body.data) || !Array.isArray(body.data.flows)) {
+    return "login response has no flow details";
+  }
+  const pending = body.data.flows.flatMap((flow: unknown) =>
+    flow && typeof flow === "object" && "id" in flow && typeof flow.id === "string" &&
+    "is_pending" in flow && flow.is_pending === true && pendingLoginFlows.has(flow.id) ? [flow.id] : []
+  );
+  return pending.length ? `pending login flows: ${[...new Set(pending)].join(", ")}` : "no recognized pending login flows";
+}
+
 export interface PaperlessConfig {
   url: string;
   publicUrl: string;
@@ -73,7 +96,8 @@ export class PaperlessArchive implements DocumentArchive {
           token: { client_id: this.config.oidcClientId, id_token: exchange.access_token }
         })
       },
-      "denied"
+      "denied",
+      true
     );
     if (!login.meta?.access_token) throw new ArchiveError("denied");
     return login.meta.access_token;
@@ -101,7 +125,7 @@ export class PaperlessArchive implements DocumentArchive {
     });
   }
 
-  private async send<T>(url: string, init: RequestInit, rejection: "denied" | "unavailable" = "unavailable"): Promise<T> {
+  private async send<T>(url: string, init: RequestInit, rejection: "denied" | "unavailable" = "unavailable", diagnoseLogin = false): Promise<T> {
     let response: Response;
     try {
       response = await this.request(url, { ...init, signal: AbortSignal.timeout(15_000) });
@@ -109,8 +133,9 @@ export class PaperlessArchive implements DocumentArchive {
     } catch (cause) {
       throw new ArchiveError("unavailable", { cause });
     }
-    // Only the status and path are kept: bodies and requests can contain tokens.
-    const cause = new Error(`${new URL(url).pathname} responded with ${response.status}`);
+    // Keep only the status, path and allowlisted flow names; bodies and requests can contain tokens.
+    const diagnostic = diagnoseLogin && response.status === 401 ? `; ${await loginFlowDiagnostic(response)}` : "";
+    const cause = new Error(`${new URL(url).pathname} responded with ${response.status}${diagnostic}`);
     const denied = response.status === 401 || response.status === 403 || (response.status < 500 && rejection === "denied");
     throw new ArchiveError(denied ? "denied" : "unavailable", { cause });
   }
