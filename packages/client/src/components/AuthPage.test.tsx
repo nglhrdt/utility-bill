@@ -75,9 +75,9 @@ describe("AuthPage", () => {
   });
 
   it("opens the private user list from the mobile menu", async () => {
-    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(JSON.stringify([
+    vi.stubGlobal("fetch", vi.fn(async (url: string) => new Response(JSON.stringify(url === "/api/users" ? [
       { id: null, name: "Ada", email: "ada@example.com", postalAddress: null, isSelf: true }
-    ]))));
+    ] : []))));
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     render(<QueryClientProvider client={client}><AuthPage
       user={{ sub: "1", name: "Ada", email: "ada@example.com" }}
@@ -118,7 +118,7 @@ describe("AuthPage", () => {
       window.history.replaceState({}, "", "/");
       window.dispatchEvent(new PopStateEvent("popstate"));
     });
-    expect(screen.getByRole("heading", { name: "Signed in" })).toBeInTheDocument();
+    expect(await screen.findByText("No utility bills have been added yet.")).toBeInTheDocument();
   });
 
   it("closes the mobile drawer when the viewport becomes desktop-sized", async () => {

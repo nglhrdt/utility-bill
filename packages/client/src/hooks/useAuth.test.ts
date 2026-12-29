@@ -95,4 +95,13 @@ describe("useAuth", () => {
 
     expect(result.current.loginError).toContain("Could not reach the identity provider");
   });
+
+  it("preserves a bill detail URL when starting login", async () => {
+    window.history.replaceState({}, "", "/utility-bills/7/2025");
+    const { result } = renderHook(() => useAuth());
+    await waitFor(() => expect(result.current.loading).toBe(false));
+    await act(async () => result.current.login());
+    expect(signinRedirect).toHaveBeenCalledWith({ state: { returnTo: "/utility-bills/7/2025" } });
+    window.history.replaceState({}, "", "/");
+  });
 });

@@ -3,6 +3,7 @@ import { AuthPage } from "./components/AuthPage";
 import { userManager } from "./auth/auth";
 import { useAuth } from "./hooks/useAuth";
 import { useAuthenticatedUser } from "./hooks/useAuthenticatedUser";
+import { parseBillRoute } from "./lib/billRoute";
 
 export default function App() {
   const { user: oidcUser, loading: authLoading, login, logout, loginError } = useAuth();
@@ -10,8 +11,11 @@ export default function App() {
 
   useEffect(() => {
     if (window.location.pathname === "/callback") {
-      userManager.signinRedirectCallback().then(() => {
-        window.history.replaceState({}, "", "/");
+      userManager.signinRedirectCallback().then((user) => {
+        const state = user.state;
+        const returnTo = state && typeof state === "object" && "returnTo" in state && typeof state.returnTo === "string" && parseBillRoute(state.returnTo)
+          ? state.returnTo : "/";
+        window.history.replaceState({}, "", returnTo);
         setCallbackComplete(true);
       }).catch(() => setCallbackComplete(true));
     } else {

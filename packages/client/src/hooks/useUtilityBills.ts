@@ -1,8 +1,8 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import type { SaveUtilityBill, UtilityBill } from "@utility-bill/shared";
+import { useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
+import type { Asset, SaveUtilityBill, UtilityBill } from "@utility-bill/shared";
 
-export function useUtilityBills(accessToken: string, assetId: number | null) {
-  return useQuery<UtilityBill[]>({
+function billQuery(accessToken: string, assetId: number | null) {
+  return {
     queryKey: ["utility-bills", accessToken, assetId],
     enabled: assetId !== null,
     queryFn: async () => {
@@ -12,6 +12,16 @@ export function useUtilityBills(accessToken: string, assetId: number | null) {
       if (!response.ok) throw new Error("Unable to load bills");
       return response.json() as Promise<UtilityBill[]>;
     }
+  };
+}
+
+export function useUtilityBills(accessToken: string, assetId: number | null) {
+  return useQuery(billQuery(accessToken, assetId));
+}
+
+export function useBillsForAssets(accessToken: string, assets: Asset[] | undefined) {
+  return useQueries({
+    queries: (assets ?? []).map((asset) => billQuery(accessToken, asset.id))
   });
 }
 

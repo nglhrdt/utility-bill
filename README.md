@@ -137,6 +137,8 @@ Use **Assets** to add and view your houses and apartments. Each asset has a post
 
 Use **Utility bills** to create and edit one bill per asset and calendar year. Copy an existing bill to prefill a new bill's positions, then choose a year and edit them before creating it. Add named positions in EUR on the allocable and non-allocable cost tabs; existing positions are allocable. Names match ignoring case within each cost type across years and can be reused from the suggestions. The form and comparison show each cost type's sum and the overall sum. The tenant balance is allocable costs minus tenant fees (a positive amount is owed; a negative amount is a credit). Choose a from year and a to year to see their differences; missing positions count as zero. Fees are read from the asset and treated as paid for every applicable month; partial or missed payments are not tracked separately.
 
+The home page lists bills for all your assets. Open a card's link to view its positions and totals at `/utility-bills/{assetId}/{year}`; the asset and year together identify a bill. When signing in from a bill link, the app returns to that bill after the OIDC callback. The Utility bills menu remains available for creating, editing, and comparing bills.
+
 The API exposes `GET /api/health`, authenticated `GET /api/me`, `PUT /api/me/address`, `GET` and `POST` on `/api/users` and `/api/assets`, `PUT /api/assets/{assetId}/fees`, and bill listing, creation, and updates under `/api/utility-bills`. Its full contract is in `packages/api/openapi.yaml`.
 
 ## Production container

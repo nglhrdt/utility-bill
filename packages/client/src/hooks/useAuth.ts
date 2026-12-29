@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import type { User } from "oidc-client-ts";
 import { userManager } from "../auth/auth";
+import { parseBillRoute } from "../lib/billRoute";
 
 export function useAuth() {
   const [user, setUser] = useState<User | null>(null);
@@ -34,7 +35,8 @@ export function useAuth() {
   const login = useCallback(async () => {
     setLoginError(null);
     try {
-      await userManager.signinRedirect();
+      const path = window.location.pathname;
+      await userManager.signinRedirect(parseBillRoute(path) ? { state: { returnTo: path } } : undefined);
     } catch (cause) {
       const message = cause instanceof Error ? cause.message : "";
       setLoginError(
