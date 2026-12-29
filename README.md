@@ -16,6 +16,9 @@ flowchart LR
   Browser -->|"API requests with access token"| API
   API -->|"OIDC discovery / JWKS"| Authentik
   API -->|"Application data"| DB
+  API -->|"Token exchange"| Authentik
+  API -->|"Upload and list statements (optional)"| Paperless["Paperless-ngx"]
+  Paperless -->|"OIDC discovery / JWKS"| Authentik
   Browser -.->|"imports"| Shared
   API -.->|"imports"| Shared
 ```
@@ -139,7 +142,7 @@ Use **Utility bills** to create and edit one bill per asset and calendar year. C
 
 The home page lists bills for all your assets. Open a card's link to view its positions and totals at `/utility-bills/{assetId}/{year}`; the asset and year together identify a bill. When signing in from a bill link, the app returns to that bill after the OIDC callback. The Utility bills menu remains available for creating, editing, and comparing bills.
 
-The API exposes `GET /api/health`, authenticated `GET /api/me`, `PUT /api/me/address`, `GET` and `POST` on `/api/users` and `/api/assets`, `PUT /api/assets/{assetId}/fees`, and bill listing, creation, and updates under `/api/utility-bills`. Its full contract is in `packages/api/openapi.yaml`.
+The API exposes `GET /api/health`, authenticated `GET /api/me`, `PUT /api/me/address`, `GET` and `POST` on `/api/users` and `/api/assets`, `PUT /api/assets/{assetId}/fees`, `GET /api/assets/{assetId}/documents`, and bill listing, creation, updates, PDF creation and Paperless upload under `/api/utility-bills`. Its full contract is in `packages/api/openapi.yaml`.
 
 ## Production container
 
@@ -181,6 +184,31 @@ After startup, check `/api/health`, load the app through HTTPS, sign in and out,
 3. Keep the public client, authorization-code and refresh-token grants, PKCE, and `openid`, `profile`, `email`, and `offline_access` mappings. Set the client ID to the same value as `VITE_OIDC_CLIENT_ID`. Verify the named authorization and invalidation flows, scope mappings, and signing key referenced by the blueprint exist in your Authentik installation; substitute the appropriate existing names if necessary. The signing key must have a private key. Set access policies for the users who should be allowed to use the application.
 4. Place the customized file in a directory already mounted under `/blueprints` in the existing **worker** container, or add a read-only file mount to that worker without replacing its existing `/blueprints` directory. Authentik discovers and applies custom blueprint files; check the blueprint status and worker logs in the Authentik admin interface. The blueprint is reconciled, so make persistent changes in the file, not just in the UI. See [Authentik's blueprint documentation](https://docs.goauthentik.io/customize/blueprints/). Do not alter Authentik's database tables directly.
 5. Open `https://auth.example.com/application/o/utility-bill/.well-known/openid-configuration` and use its exact `issuer` as `OIDC_ISSUER`. Ensure the browser can access discovery, authorization and token endpoints, the token endpoint permits the app origin via CORS, and the API can access discovery/JWKS. Verify that access tokens are signed JWTs containing the expected `iss`, `aud`, `sub`, and `exp` claims; set `OIDC_AUDIENCE` to the intended API audience. Test login, an authenticated API request, and logout through your production origin. Do not paste tokens into public debugging tools or logs.
+
+## Paperless-ngx
+
+On a bill's detail page, **Download PDF** creates a German statement (Nebenkostenabrechnung) from the landlord to the tenant with the allocable positions, monthly prepayments and balance. Both need a postal address under **Users**. **Send PDF to Paperless** uploads it with the tag `Nebenkosten #<asset ID> <asset address>`, and the page lists all Paperless documents with that tag, so you can also add other documents for the asset to it in Paperless.
+
+The API acts in Paperless as the signed-in user; it stores no Paperless password or token. It exchanges the user's access token at Authentik for one issued to the Paperless provider ([RFC 8693](https://datatracker.ietf.org/doc/html/rfc8693)), then signs in through Paperless's headless OIDC endpoint. Paperless is optional and disabled when `PAPERLESS_URL` is unset.
+
+Prerequisites:
+
+1. Paperless already offers login with Authentik (OpenID Connect in `PAPERLESS_SOCIALACCOUNT_PROVIDERS`), and each user has signed in that way at least once (or social signup is allowed). The account needs permission to view and add documents and tags. Accounts with Paperless MFA cannot be signed in this way.
+2. Authentik supports token exchange (a 2026 release such as the devcontainer's 2026.11).
+3. In the **Utility Bill** provider, enable the **Token Exchange** grant type. The blueprint does this.
+4. In the **Paperless** provider, add the Utility Bill provider under **Federated OIDC Providers**. Without it the exchange is refused. The user must also be allowed to access both applications.
+
+Configure the API and restart it:
+
+| Variable | Value |
+| --- | --- |
+| `PAPERLESS_URL` | Paperless base URL reachable by the API |
+| `PAPERLESS_OIDC_CLIENT_ID` | Client ID of the Paperless provider (public identifier, same as in Paperless) |
+| `PAPERLESS_OIDC_PROVIDER_ID` | `provider_id` in `PAPERLESS_SOCIALACCOUNT_PROVIDERS`; default `authentik` |
+| `PAPERLESS_PUBLIC_URL` | Optional browser URL for document links; default `PAPERLESS_URL` |
+| `PAPERLESS_OIDC_TOKEN_URL` | Optional Authentik token endpoint; default `/application/o/token/` on the issuer host |
+
+Authentik derives the issuer of the exchanged token from the host used to call the token endpoint, and Paperless rejects a mismatch. Use the same Authentik host in the token URL as in Paperless's `server_url`.
 
 ## shadcn/ui
 

@@ -48,6 +48,20 @@ describe("loadConfig", () => {
       .toThrow("Missing required environment variable: VITE_OIDC_CLIENT_ID");
   });
 
+  it("enables Paperless only when its URL is configured", () => {
+    const env = {
+      OIDC_ISSUER: "https://issuer.example/application/o/app/", OIDC_AUDIENCE: "audience",
+      VITE_OIDC_CLIENT_ID: "public-client", DATABASE_URL: "postgres://localhost/test"
+    };
+    expect(loadConfig(env).paperless).toBeUndefined();
+    expect(() => loadConfig({ ...env, PAPERLESS_URL: "http://paperless:8000" }))
+      .toThrow("Missing required environment variable: PAPERLESS_OIDC_CLIENT_ID");
+    expect(loadConfig({ ...env, PAPERLESS_URL: "http://paperless:8000", PAPERLESS_OIDC_CLIENT_ID: "paperless" }).paperless).toEqual({
+      url: "http://paperless:8000", publicUrl: "http://paperless:8000", oidcClientId: "paperless",
+      oidcProviderId: "authentik", tokenUrl: "https://issuer.example/application/o/token/", appClientId: "public-client"
+    });
+  });
+
   it("requires an explicit database URL", () => {
     expect(() => loadConfig({
       OIDC_ISSUER: "https://issuer.example/", OIDC_AUDIENCE: "audience", VITE_OIDC_CLIENT_ID: "client"

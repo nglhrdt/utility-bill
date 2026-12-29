@@ -4,6 +4,7 @@ import type { AssetService } from "../asset-service.js";
 import type { AuthService, VerifiedIdentity } from "../auth.js";
 import { error } from "../http-errors.js";
 import type { UserRepository } from "../repositories.js";
+import type { StatementService } from "../statement-service.js";
 import { createAuthenticatedRouter } from "./authenticated.js";
 
 const userId = z.number().int().positive().max(2147483647).nullable();
@@ -25,8 +26,22 @@ const feesSchema = z.strictObject({
   return !previous || fee.year * 12 + fee.month > previous.year * 12 + previous.month;
 }));
 
-export function createAssetsRouter(auth: AuthService, users: UserRepository, assets: AssetService) {
+export function createAssetsRouter(auth: AuthService, users: UserRepository, assets: AssetService, statements: StatementService) {
   const router = createAuthenticatedRouter(auth, users);
+
+  router.get("/:assetId/documents", async (req, res: Response<unknown, { identity: VerifiedIdentity; accessToken: string }>) => {
+    const assetId = assetIdSchema.safeParse(req.params.assetId);
+    if (!assetId.success) {
+      res.status(400).json(error("INVALID_INPUT", "Invalid asset ID"));
+      return;
+    }
+    const documents = await statements.documents(res.locals.identity.sub, res.locals.accessToken, assetId.data);
+    if (!documents) {
+      res.status(404).json(error("NOT_FOUND", "Asset not found"));
+      return;
+    }
+    res.json(documents);
+  });
 
   router.get("/", async (_req, res: Response<unknown, { identity: VerifiedIdentity }>) => {
     res.json(await assets.list(res.locals.identity.sub));

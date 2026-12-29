@@ -3,8 +3,10 @@ import { z } from "zod";
 import type { AuthService, VerifiedIdentity } from "../auth.js";
 import { error } from "../http-errors.js";
 import type { UserRepository } from "../repositories.js";
+import type { StatementService } from "../statement-service.js";
 import type { UtilityBillService } from "../utility-bill-service.js";
 import { createAuthenticatedRouter } from "./authenticated.js";
+import { sendStatementFailure } from "./statement-failure.js";
 
 const amount = z.number().int().min(0).max(100_000_000);
 const subPositionSchema = z.strictObject({
@@ -30,8 +32,35 @@ const billSchema = z.strictObject({
 const assetIdSchema = z.string().regex(/^[1-9]\d*$/).transform(Number).pipe(z.number().int().positive().max(2147483647));
 const yearSchema = z.string().regex(/^\d{4}$/).transform(Number).pipe(z.number().int().min(1900).max(9999));
 
-export function createUtilityBillsRouter(auth: AuthService, users: UserRepository, bills: UtilityBillService) {
+export function createUtilityBillsRouter(auth: AuthService, users: UserRepository, bills: UtilityBillService, statements: StatementService) {
   const router = createAuthenticatedRouter(auth, users);
+
+  router.get("/:assetId/:year/pdf", async (req, res: Response<unknown, { identity: VerifiedIdentity }>) => {
+    const assetId = assetIdSchema.safeParse(req.params.assetId);
+    const year = yearSchema.safeParse(req.params.year);
+    if (!assetId.success || !year.success) {
+      res.status(400).json(error("INVALID_INPUT", "Invalid asset ID or year"));
+      return;
+    }
+    const result = await statements.create(res.locals.identity.sub, assetId.data, year.data);
+    if ("failure" in result) {
+      sendStatementFailure(res, result);
+      return;
+    }
+    res.attachment(result.filename).set("Cache-Control", "no-store").send(result.content);
+  });
+
+  router.post("/:assetId/:year/paperless", async (req, res: Response<unknown, { identity: VerifiedIdentity; accessToken: string }>) => {
+    const assetId = assetIdSchema.safeParse(req.params.assetId);
+    const year = yearSchema.safeParse(req.params.year);
+    if (!assetId.success || !year.success) {
+      res.status(400).json(error("INVALID_INPUT", "Invalid asset ID or year"));
+      return;
+    }
+    const result = await statements.send(res.locals.identity.sub, res.locals.accessToken, assetId.data, year.data);
+    if ("failure" in result) sendStatementFailure(res, result);
+    else res.status(202).json(result);
+  });
 
   router.get("/:assetId", async (req, res: Response<unknown, { identity: VerifiedIdentity }>) => {
     const assetId = assetIdSchema.safeParse(req.params.assetId);

@@ -41,6 +41,7 @@ describe("bill overview and details", () => {
       if (url === "/api/assets") return new Response(JSON.stringify(assets));
       if (url === "/api/utility-bills/7") return new Response(JSON.stringify([bill]));
       if (url === "/api/utility-bills/8") return new Response(JSON.stringify([{ ...bill, assetId: 8, year: 2024 }]));
+      if (url.endsWith("/documents")) return new Response(JSON.stringify([]));
       throw new Error(`Unexpected request: ${url}`);
     });
     vi.stubGlobal("fetch", fetchMock);
@@ -76,7 +77,7 @@ describe("bill overview and details", () => {
   it("loads a direct detail URL with no positions", async () => {
     window.history.replaceState({}, "", "/utility-bills/7/2025");
     vi.stubGlobal("fetch", vi.fn(async (url: string) => new Response(JSON.stringify(
-      url === "/api/assets" ? assets : [{ ...bill, positions: [] }]
+      url === "/api/assets" ? assets : url.endsWith("/documents") ? [] : [{ ...bill, positions: [] }]
     ))));
     renderApp();
     expect(await screen.findByRole("heading", { name: "Utility bill 2025" })).toBeInTheDocument();

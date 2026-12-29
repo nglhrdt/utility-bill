@@ -17,10 +17,12 @@ function repositories() {
   const assets = {
     list: vi.fn<AssetRepository["list"]>().mockResolvedValue([]),
     create: vi.fn<AssetRepository["create"]>().mockResolvedValue(null),
-    updateFees: vi.fn<AssetRepository["updateFees"]>().mockResolvedValue(false)
+    updateFees: vi.fn<AssetRepository["updateFees"]>().mockResolvedValue(false),
+    findPostalAddress: vi.fn<AssetRepository["findPostalAddress"]>().mockResolvedValue(null)
   };
   const utilityBills = {
     assetExists: vi.fn<UtilityBillRepository["assetExists"]>().mockResolvedValue(true),
+    findStatement: vi.fn<UtilityBillRepository["findStatement"]>().mockResolvedValue(null),
     list: vi.fn<UtilityBillRepository["list"]>().mockResolvedValue([bill]),
     create: vi.fn<UtilityBillRepository["create"]>().mockResolvedValue(bill),
     update: vi.fn<UtilityBillRepository["update"]>().mockResolvedValue(bill)

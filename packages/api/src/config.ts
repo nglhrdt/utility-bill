@@ -1,4 +1,5 @@
 import type { ClientConfig } from "@utility-bill/shared";
+import type { PaperlessConfig } from "./paperless-archive.js";
 
 export function requireEnv(name: string): string {
   const value = process.env[name];
@@ -17,6 +18,7 @@ export interface Config {
   databaseUrl: string;
   swaggerOAuth: SwaggerOAuthConfig;
   clientConfig: ClientConfig;
+  paperless?: PaperlessConfig;
 }
 
 export interface SwaggerOAuthConfig {
@@ -45,7 +47,15 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
       oidcClientId: clientId,
       oidcRedirectUri: env.VITE_OIDC_REDIRECT_URI || undefined,
       oidcPostLogoutRedirectUri: env.VITE_OIDC_POST_LOGOUT_REDIRECT_URI || undefined
-    }
+    },
+    paperless: env.PAPERLESS_URL ? {
+      url: env.PAPERLESS_URL,
+      publicUrl: env.PAPERLESS_PUBLIC_URL || env.PAPERLESS_URL,
+      oidcClientId: requireEnvFrom(env, "PAPERLESS_OIDC_CLIENT_ID"),
+      oidcProviderId: env.PAPERLESS_OIDC_PROVIDER_ID || "authentik",
+      tokenUrl: env.PAPERLESS_OIDC_TOKEN_URL || new URL("/application/o/token/", oidcIssuer).href,
+      appClientId: clientId
+    } : undefined
   };
 }
 

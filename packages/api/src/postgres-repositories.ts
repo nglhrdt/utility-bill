@@ -1,6 +1,6 @@
 import type { Asset, CreateAsset, MonthlyFeeChange, SaveUtilityBill } from "@utility-bill/shared";
 import type { Pool } from "pg";
-import type { AssetRepository, BillData, DataAccess, UtilityBillRepository } from "./repositories.js";
+import type { AssetRepository, BillData, DataAccess, StatementData, UtilityBillRepository } from "./repositories.js";
 
 const assetFields = `
   a.id, a.type, a.postal_address AS "postalAddress",
@@ -36,6 +36,14 @@ export class PostgresAssetRepository implements AssetRepository {
     return result.rows.length > 0;
   }
 
+  async findPostalAddress(subject: string, assetId: number): Promise<string | null> {
+    const result = await this.pool.query<{ postalAddress: string }>(
+      `SELECT postal_address AS "postalAddress" FROM assets WHERE owner_subject = $1 AND id = $2`,
+      [subject, assetId]
+    );
+    return result.rows[0]?.postalAddress ?? null;
+  }
+
   async create(subject: string, input: CreateAsset): Promise<Asset | null> {
     const result = await this.pool.query<Asset>(
       `WITH inserted AS (
@@ -63,6 +71,31 @@ export class PostgresUtilityBillRepository implements UtilityBillRepository {
   async assetExists(subject: string, assetId: number): Promise<boolean> {
     const result = await this.pool.query("SELECT 1 FROM assets WHERE owner_subject = $1 AND id = $2", [subject, assetId]);
     return result.rows.length > 0;
+  }
+
+  async findStatement(subject: string, assetId: number, year: number): Promise<StatementData | null> {
+    const result = await this.pool.query<BillData & {
+      assetAddress: string; landlordName: string; landlordAddress: string | null;
+      tenantName: string; tenantAddress: string | null;
+    }>(
+      `SELECT ${billFields}, a.postal_address AS "assetAddress",
+         COALESCE(landlord.name, owner.name) AS "landlordName",
+         CASE WHEN a.landlord_user_id IS NULL THEN owner.postal_address ELSE landlord.postal_address END AS "landlordAddress",
+         COALESCE(tenant.name, owner.name) AS "tenantName",
+         CASE WHEN a.tenant_user_id IS NULL THEN owner.postal_address ELSE tenant.postal_address END AS "tenantAddress"
+       FROM utility_bills b JOIN assets a ON a.owner_subject = b.owner_subject AND a.id = b.asset_id ${assetJoins}
+       WHERE b.owner_subject = $1 AND b.asset_id = $2 AND b.year = $3`,
+      [subject, assetId, year]
+    );
+    const row = result.rows[0];
+    if (!row) return null;
+    const { assetAddress, landlordName, landlordAddress, tenantName, tenantAddress, ...bill } = row;
+    return {
+      bill,
+      assetAddress,
+      landlord: { name: landlordName, postalAddress: landlordAddress },
+      tenant: { name: tenantName, postalAddress: tenantAddress }
+    };
   }
 
   async list(subject: string, assetId: number): Promise<BillData[]> {

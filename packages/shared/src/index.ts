@@ -74,6 +74,17 @@ export interface SaveUtilityBill {
   positions: BillPosition[];
 }
 
+export interface PaperlessDocument {
+  id: number;
+  title: string;
+  created: string;
+  url: string;
+}
+
+export interface PaperlessUpload {
+  taskId: string;
+}
+
 export interface UtilityBill extends SaveUtilityBill {
   assetId: number;
   year: number;

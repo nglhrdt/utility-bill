@@ -6,6 +6,8 @@ import type { AuthService } from "./auth.js";
 import type { SwaggerOAuthConfig } from "./config.js";
 import { error } from "./http-errors.js";
 import { AssetService } from "./asset-service.js";
+import { ArchiveError, type DocumentArchive } from "./document-archive.js";
+import { StatementService } from "./statement-service.js";
 import { createAssetsRouter } from "./routes/assets.js";
 import { createDocsRouter } from "./routes/docs.js";
 import { createHealthRouter } from "./routes/health.js";
@@ -16,7 +18,8 @@ import type { DataAccess, UserRepository } from "./repositories.js";
 import { UtilityBillService } from "./utility-bill-service.js";
 import { createClientConfigRouter } from "./routes/client-config.js";
 
-export function createApp(auth: AuthService, users: UserRepository, data: DataAccess, corsOrigin: string, swaggerOAuth: SwaggerOAuthConfig, client?: { clientConfig: ClientConfig; clientDirectory: string }) {
+export function createApp(auth: AuthService, users: UserRepository, data: DataAccess, corsOrigin: string, swaggerOAuth: SwaggerOAuthConfig, client?: { clientConfig: ClientConfig; clientDirectory: string }, archive?: DocumentArchive) {
+  const statements = new StatementService(data.utilityBills, data.assets, archive);
   const app = express();
   app.disable("x-powered-by");
   app.use(cors({ origin: corsOrigin, credentials: true }));
@@ -27,8 +30,8 @@ export function createApp(auth: AuthService, users: UserRepository, data: DataAc
   app.use("/api/health", createHealthRouter(() => data.checkHealth()));
   app.use("/api/me", createMeRouter(auth, users));
   app.use("/api/users", createUsersRouter(auth, users));
-  app.use("/api/assets", createAssetsRouter(auth, users, new AssetService(data.assets)));
-  app.use("/api/utility-bills", createUtilityBillsRouter(auth, users, new UtilityBillService(data.utilityBills)));
+  app.use("/api/assets", createAssetsRouter(auth, users, new AssetService(data.assets), statements));
+  app.use("/api/utility-bills", createUtilityBillsRouter(auth, users, new UtilityBillService(data.utilityBills), statements));
 
   if (client) {
     app.use(express.static(client.clientDirectory, { index: false }));
@@ -54,6 +57,12 @@ export function createApp(auth: AuthService, users: UserRepository, data: DataAc
       return;
     }
     console.error(cause);
+    if (cause instanceof ArchiveError) {
+      if (cause.reason === "not-configured") res.status(503).json(error("PAPERLESS_NOT_CONFIGURED", "Paperless is not configured"));
+      else if (cause.reason === "denied") res.status(502).json(error("PAPERLESS_DENIED", "Paperless did not accept your sign-in or permissions"));
+      else res.status(502).json(error("PAPERLESS_UNAVAILABLE", "Paperless could not be reached"));
+      return;
+    }
     res.status(500).json(error("INTERNAL_ERROR", "An unexpected error occurred"));
   });
 

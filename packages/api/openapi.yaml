@@ -250,16 +250,105 @@ paths:
           $ref: "#/components/responses/NotFound"
         "500":
           $ref: "#/components/responses/InternalError"
+  /api/assets/{assetId}/documents:
+    parameters:
+      - $ref: "#/components/parameters/AssetId"
+    get:
+      operationId: listAssetDocuments
+      description: Lists the Paperless documents carrying the asset's tag that the signed-in user may see, newest first. The API exchanges the caller's access token for a Paperless login.
+      security:
+        - authentik: [openid, profile, email]
+      responses:
+        "200":
+          description: Documents for the asset; empty when the tag does not exist yet
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/PaperlessDocument"
+        "400":
+          $ref: "#/components/responses/InvalidInput"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "500":
+          $ref: "#/components/responses/InternalError"
+        "502":
+          $ref: "#/components/responses/PaperlessFailed"
+        "503":
+          $ref: "#/components/responses/PaperlessNotConfigured"
+  /api/utility-bills/{assetId}/{year}/pdf:
+    parameters:
+      - $ref: "#/components/parameters/AssetId"
+      - $ref: "#/components/parameters/Year"
+    get:
+      operationId: getUtilityBillStatement
+      description: German statement from the landlord to the tenant with allocable costs, monthly prepayments and balance. Non-allocable costs are omitted.
+      security:
+        - authentik: [openid, profile, email]
+      responses:
+        "200":
+          description: PDF attachment
+          headers:
+            Content-Disposition:
+              schema:
+                type: string
+          content:
+            application/pdf:
+              schema:
+                type: string
+                format: binary
+        "400":
+          $ref: "#/components/responses/InvalidInput"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/MissingAddress"
+        "500":
+          $ref: "#/components/responses/InternalError"
+  /api/utility-bills/{assetId}/{year}/paperless:
+    parameters:
+      - $ref: "#/components/parameters/AssetId"
+      - $ref: "#/components/parameters/Year"
+    post:
+      operationId: sendUtilityBillStatement
+      description: Creates the statement PDF and uploads it to Paperless as the signed-in user, tagged for the asset. Each call uploads a new document. No request body.
+      security:
+        - authentik: [openid, profile, email]
+      responses:
+        "202":
+          description: Paperless accepted the file and will process it asynchronously
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [taskId]
+                properties:
+                  taskId:
+                    type: string
+                    description: Paperless consumption task ID.
+        "400":
+          $ref: "#/components/responses/InvalidInput"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/MissingAddress"
+        "500":
+          $ref: "#/components/responses/InternalError"
+        "502":
+          $ref: "#/components/responses/PaperlessFailed"
+        "503":
+          $ref: "#/components/responses/PaperlessNotConfigured"
   /api/utility-bills/{assetId}/{year}:
     parameters:
       - $ref: "#/components/parameters/AssetId"
-      - name: year
-        in: path
-        required: true
-        schema:
-          type: integer
-          minimum: 1900
-          maximum: 9999
+      - $ref: "#/components/parameters/Year"
     post:
       operationId: createUtilityBill
       description: Creates the only bill for this asset and calendar year.
@@ -316,6 +405,14 @@ components:
         type: integer
         minimum: 1
         maximum: 2147483647
+    Year:
+      name: year
+      in: path
+      required: true
+      schema:
+        type: integer
+        minimum: 1900
+        maximum: 9999
   requestBodies:
     SaveUtilityBill:
       required: true
@@ -337,6 +434,24 @@ components:
             profile: Read your profile
             email: Read your email address
   responses:
+    MissingAddress:
+      description: The landlord or tenant has no postal address
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ApiError"
+    PaperlessFailed:
+      description: Paperless or the token exchange rejected the user (PAPERLESS_DENIED), or could not be reached (PAPERLESS_UNAVAILABLE)
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ApiError"
+    PaperlessNotConfigured:
+      description: Paperless is not configured (PAPERLESS_NOT_CONFIGURED)
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ApiError"
     UtilityBill:
       description: Saved annual bill
       content:
@@ -374,6 +489,21 @@ components:
           schema:
             $ref: "#/components/schemas/ApiError"
   schemas:
+    PaperlessDocument:
+      type: object
+      required: [id, title, created, url]
+      properties:
+        id:
+          type: integer
+        title:
+          type: string
+        created:
+          type: string
+          description: Document date as returned by Paperless.
+        url:
+          type: string
+          format: uri
+          description: Document page in the Paperless web interface.
     SaveUtilityBill:
       type: object
       additionalProperties: false

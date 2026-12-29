@@ -13,9 +13,11 @@ export function createAuthenticatedRouter(auth: AuthService, users: UserReposito
         res.status(401).json(error("UNAUTHORIZED", "Authentication required"));
         return;
       }
-      const identity = await auth.verifyBearerToken(authorization.slice("Bearer ".length));
+      const accessToken = authorization.slice("Bearer ".length);
+      const identity = await auth.verifyBearerToken(accessToken);
       await users.upsertUser(identity);
       res.locals.identity = identity;
+      res.locals.accessToken = accessToken;
       next();
     } catch (cause) {
       if (isInvalidToken(cause)) {

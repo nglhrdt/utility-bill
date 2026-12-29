@@ -61,6 +61,17 @@ describe.skipIf(!process.env.TEST_DATABASE_URL)("utility bills PostgreSQL integr
       expect((await request(app).get(path).set("Authorization", "Bearer bob")).status).toBe(404);
       expect((await request(app).post(`${path}/2026`).set("Authorization", "Bearer bob").send(input)).status).toBe(404);
       expect((await request(app).put(`${path}/2025`).set("Authorization", "Bearer bob").send(input)).status).toBe(404);
+      const utilityBills = createPostgresDataAccess(pool).utilityBills;
+      expect(await utilityBills.findStatement("alice", assetId, 2025)).toMatchObject({
+        assetAddress: "Address",
+        landlord: { name: "alice", postalAddress: null },
+        tenant: { name: "Tenant", postalAddress: "Address" },
+        bill: { year: 2025, positions: updated.positions }
+      });
+      expect(await utilityBills.findStatement("bob", assetId, 2025)).toBeNull();
+      expect((await request(app).get(`${path}/2025/pdf`).set("Authorization", "Bearer alice")).status).toBe(422);
+      await request(app).put("/api/me/address").set("Authorization", "Bearer alice").send({ postalAddress: "Owner street" });
+      expect((await request(app).get(`${path}/2025/pdf`).set("Authorization", "Bearer alice")).status).toBe(200);
     } finally {
       if (started) await pool.query("ROLLBACK");
       await pool.end();

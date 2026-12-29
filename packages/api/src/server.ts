@@ -4,6 +4,7 @@ import { Pool } from "pg";
 import { createApp } from "./app.js";
 import { AuthService } from "./auth.js";
 import { loadConfig } from "./config.js";
+import { PaperlessArchive } from "./paperless-archive.js";
 import { createPostgresDataAccess } from "./postgres-repositories.js";
 import { UserStore } from "./user-store.js";
 
@@ -20,7 +21,7 @@ const users = new UserStore(pool);
 const app = createApp(auth, users, createPostgresDataAccess(pool), config.corsOrigin, config.swaggerOAuth, {
   clientConfig: config.clientConfig,
   clientDirectory: fileURLToPath(new URL("../../client/dist", import.meta.url))
-});
+}, config.paperless && new PaperlessArchive(config.paperless));
 
 app.listen(config.port, () => {
   console.log(`API listening on port ${config.port}`);

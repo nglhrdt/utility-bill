@@ -1,6 +1,7 @@
 import type { MouseEvent } from "react";
 import { useAssets } from "../hooks/useAssets";
 import { useBillsForAssets, useUtilityBills } from "../hooks/useUtilityBills";
+import { BillDocuments } from "./BillDocuments";
 import { Card, CardContent, CardHeader, CardTitle } from "./ui/card";
 
 type Navigate = (event: MouseEvent<HTMLAnchorElement>, destination: string) => void;
@@ -79,6 +80,7 @@ export function BillDetail({ accessToken, assetId, year, navigate }: {
               </li>)}</ul>}
           </CardContent>
         </Card>
+        <BillDocuments key={`${asset.id}-${bill.year}`} accessToken={accessToken} assetId={asset.id} year={bill.year} />
       </>}
   </div>;
 }
