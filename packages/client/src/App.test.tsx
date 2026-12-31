@@ -22,6 +22,9 @@ afterEach(() => {
 describe("OIDC callback", () => {
   it.each([
     [{ returnTo: "/utility-bills/7/2025" }, "/utility-bills/7/2025"],
+    [{ returnTo: "/assets/7" }, "/assets/7"],
+    [{ returnTo: "/assets/new" }, "/assets/new"],
+    [{ returnTo: "/assets/2147483648" }, "/"],
     [{ returnTo: "//example.com" }, "/"],
     [{ returnTo: "/utility-bills/7/1800" }, "/"],
     [undefined, "/"]

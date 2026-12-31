@@ -104,4 +104,13 @@ describe("useAuth", () => {
     expect(signinRedirect).toHaveBeenCalledWith({ state: { returnTo: "/utility-bills/7/2025" } });
     window.history.replaceState({}, "", "/");
   });
+
+  it("preserves an asset detail URL when starting login", async () => {
+    window.history.replaceState({}, "", "/assets/7");
+    const { result } = renderHook(() => useAuth());
+    await waitFor(() => expect(result.current.loading).toBe(false));
+    await act(async () => result.current.login());
+    expect(signinRedirect).toHaveBeenCalledWith({ state: { returnTo: "/assets/7" } });
+    window.history.replaceState({}, "", "/");
+  });
 });

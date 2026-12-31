@@ -1,4 +1,4 @@
-import { useId, useState, type FormEvent } from "react";
+import { useId, useState, type FormEvent, type MouseEvent } from "react";
 import type { Asset, CreateAsset, UserListEntry } from "@utility-bill/shared";
 import { useAssets, useCreateAsset, useSaveAssetFees } from "../hooks/useAssets";
 import { useUsers } from "../hooks/useUsers";
@@ -10,13 +10,15 @@ import { NativeSelect, NativeSelectOption } from "./ui/native-select";
 
 const months = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 
-export function AssetsPage({ accessToken }: { accessToken: string }) {
+type Navigate = (event: MouseEvent<HTMLAnchorElement>, destination: string) => void;
+
+export function AssetsPage({ accessToken, navigate }: { accessToken: string; navigate: Navigate }) {
   const assets = useAssets(accessToken);
-  const users = useUsers(accessToken);
 
   return (
     <div className="page-content">
       <h1>Assets</h1>
+      <a href="/assets/new" onClick={(event) => navigate(event, "/assets/new")}>Add asset</a>
       {assets.isLoading && <p role="status">Loading assets...</p>}
       {assets.isError && <p role="alert" className="text-error">Unable to load assets. Please try again.</p>}
       {assets.data?.length === 0 && <p className="text-muted">No assets have been added yet.</p>}
@@ -29,17 +31,46 @@ export function AssetsPage({ accessToken }: { accessToken: string }) {
                 <p className="postal-address">{asset.postalAddress}</p>
                 <p>Landlord: {asset.landlordName}</p>
                 <p>Tenant: {asset.tenantName}</p>
-                <AssetFees key={JSON.stringify(asset.feeChanges)} asset={asset} accessToken={accessToken} />
+                <a href={`/assets/${asset.id}`} aria-label={`View details for ${asset.postalAddress}`} onClick={(event) => navigate(event, `/assets/${asset.id}`)}>View details</a>
               </CardContent>
             </Card>
           ))}
         </div>
       )}
-      {users.isLoading && <p role="status">Loading users...</p>}
-      {users.isError && <p role="alert" className="text-error">Unable to load users for asset creation. Please try again.</p>}
-      {users.data && <CreateAssetForm accessToken={accessToken} users={users.data} />}
     </div>
   );
+}
+
+export function AssetDetailPage({ accessToken, assetId, navigate }: { accessToken: string; assetId: number; navigate: Navigate }) {
+  const assets = useAssets(accessToken);
+  const asset = assets.data?.find((item) => item.id === assetId);
+
+  return <div className="page-content">
+    <a href="/assets" onClick={(event) => navigate(event, "/assets")}>Back to assets</a>
+    {assets.isLoading && <p role="status">Loading asset...</p>}
+    {assets.isError && <p role="alert" className="text-error">Unable to load asset. Please try again.</p>}
+    {assets.data && !asset && <h1>Asset not found</h1>}
+    {asset && <>
+      <h1>{asset.type === "house" ? "House" : "Apartment"}</h1>
+      <p className="postal-address">{asset.postalAddress}</p>
+      <p>Landlord: {asset.landlordName}</p>
+      <p>Tenant: {asset.tenantName}</p>
+      <Card><CardHeader><CardTitle>Monthly tenant fees</CardTitle></CardHeader><CardContent>
+        <AssetFees key={`${asset.id}-${JSON.stringify(asset.feeChanges)}`} asset={asset} accessToken={accessToken} />
+      </CardContent></Card>
+    </>}
+  </div>;
+}
+
+export function CreateAssetPage({ accessToken, navigate }: { accessToken: string; navigate: Navigate }) {
+  const users = useUsers(accessToken);
+  return <div className="page-content">
+    <a href="/assets" onClick={(event) => navigate(event, "/assets")}>Back to assets</a>
+    <h1>Add asset</h1>
+    {users.isLoading && <p role="status">Loading users...</p>}
+    {users.isError && <p role="alert" className="text-error">Unable to load users for asset creation. Please try again.</p>}
+    {users.data && <CreateAssetForm accessToken={accessToken} users={users.data} />}
+  </div>;
 }
 
 function AssetFees({ asset, accessToken }: { asset: Asset; accessToken: string }) {
@@ -160,6 +191,7 @@ function CreateAssetForm({ accessToken, users }: { accessToken: string; users: U
           </select>
           {samePerson && <p id="asset-roles-error" role="alert" className="text-error">Landlord and tenant must be different users.</p>}
           {create.isError && <p role="alert" className="text-error">Unable to add asset. Check the details and try again.</p>}
+          {create.isSuccess && <p role="status">Asset added.</p>}
           <Button type="submit" disabled={create.isPending || users.length < 2}>{create.isPending ? "Adding..." : "Add asset"}</Button>
         </form>
       </CardContent>

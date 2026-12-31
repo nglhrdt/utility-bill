@@ -2,16 +2,22 @@ import "@testing-library/jest-dom/vitest";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { AssetsPage } from "./AssetsPage";
+import { AssetDetailPage, AssetsPage, CreateAssetPage } from "./AssetsPage";
 
 const users = [
   { id: null, name: "Alice", email: "alice@example.com", postalAddress: null, isSelf: true },
   { id: 7, name: "Bob", email: "bob@example.com", postalAddress: "Address", isSelf: false }
 ];
 
-function renderPage() {
+const navigate = vi.fn();
+
+function renderPage(page: "list" | "detail" | "create" = "create") {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
-  render(<QueryClientProvider client={client}><AssetsPage accessToken="token" /></QueryClientProvider>);
+  render(<QueryClientProvider client={client}>
+    {page === "list" ? <AssetsPage accessToken="token" navigate={navigate} /> :
+      page === "detail" ? <AssetDetailPage accessToken="token" assetId={1} navigate={navigate} /> :
+        <CreateAssetPage accessToken="token" navigate={navigate} />}
+  </QueryClientProvider>);
 }
 
 afterEach(() => {
@@ -31,7 +37,7 @@ describe("AssetsPage", () => {
       return new Response(JSON.stringify([asset]));
     });
     vi.stubGlobal("fetch", fetchMock);
-    renderPage();
+    renderPage("detail");
     expect(await screen.findByLabelText("Fee 1 per month (EUR)")).toHaveValue(10);
     fireEvent.click(screen.getByRole("button", { name: "Add fee change" }));
     fireEvent.change(screen.getByLabelText("Fee 2 starting year"), { target: { value: "2025" } });
@@ -60,16 +66,13 @@ describe("AssetsPage", () => {
     });
     vi.stubGlobal("fetch", fetchMock);
     renderPage();
-    expect(await screen.findByText("No assets have been added yet.")).toBeInTheDocument();
     await screen.findAllByRole("option", { name: /Alice/ });
     fireEvent.change(screen.getByLabelText("Type"), { target: { value: "apartment" } });
     fireEvent.change(screen.getByLabelText("Postal address"), { target: { value: "1 Main St" } });
     fireEvent.change(screen.getByLabelText("Landlord"), { target: { value: "self" } });
     fireEvent.change(screen.getByLabelText("Tenant"), { target: { value: "7" } });
     fireEvent.click(screen.getByRole("button", { name: "Add asset" }));
-    expect(await screen.findByText("Landlord: Alice")).toBeInTheDocument();
-    expect(screen.getByText("Tenant: Bob")).toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: "Apartment" })).toBeInTheDocument();
+    expect(await screen.findByText("Asset added.")).toBeInTheDocument();
     expect(fetchMock).toHaveBeenCalledWith("/api/assets", expect.objectContaining({
       method: "POST",
       headers: { Authorization: "Bearer token", "Content-Type": "application/json" },
@@ -88,7 +91,7 @@ describe("AssetsPage", () => {
     fireEvent.change(screen.getByLabelText("Tenant"), { target: { value: "7" } });
     fireEvent.click(screen.getByRole("button", { name: "Add asset" }));
     expect(screen.getByRole("alert")).toHaveTextContent("must be different");
-    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
   it("explains when another user is needed", async () => {
@@ -107,19 +110,42 @@ describe("AssetsPage", () => {
     expect(screen.queryByRole("button", { name: "Add asset" })).not.toBeInTheDocument();
   });
 
-  it("reports loading and creation errors", async () => {
+  it("reports creation errors", async () => {
     vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {
       if (url === "/api/users") return new Response(JSON.stringify(users));
       if (init?.method === "POST") return new Response(null, { status: 400 });
       return new Response(null, { status: 500 });
     }));
     renderPage();
-    expect(await screen.findByText(/Unable to load assets/)).toBeInTheDocument();
     await screen.findAllByRole("option", { name: /Alice/ });
     fireEvent.change(screen.getByLabelText("Postal address"), { target: { value: "Address" } });
     fireEvent.change(screen.getByLabelText("Landlord"), { target: { value: "self" } });
     fireEvent.change(screen.getByLabelText("Tenant"), { target: { value: "7" } });
     fireEvent.click(screen.getByRole("button", { name: "Add asset" }));
     expect(await screen.findByText(/Unable to add asset/)).toBeInTheDocument();
+  });
+
+  it("lists basic information without loading users or fee editors", async () => {
+    const fetchMock = vi.fn(async () => new Response(JSON.stringify([{
+      id: 1, type: "house", postalAddress: "1 Main St", landlordName: "Alice", tenantName: "Bob", feeChanges: []
+    }])));
+    vi.stubGlobal("fetch", fetchMock);
+    renderPage("list");
+    expect(await screen.findByRole("link", { name: "View details for 1 Main St" })).toHaveAttribute("href", "/assets/1");
+    expect(screen.getByText("Landlord: Alice")).toBeInTheDocument();
+    expect(screen.queryByText("Monthly tenant fees")).not.toBeInTheDocument();
+    expect(screen.queryByLabelText("Postal address")).not.toBeInTheDocument();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("handles a missing asset and load failure on the detail page", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify([]))));
+    renderPage("detail");
+    expect(await screen.findByRole("heading", { name: "Asset not found" })).toBeInTheDocument();
+    cleanup();
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(null, { status: 500 })));
+    renderPage("detail");
+    expect(await screen.findByRole("alert")).toHaveTextContent("Unable to load asset");
+    expect(screen.queryByRole("heading", { name: "Asset not found" })).not.toBeInTheDocument();
   });
 });

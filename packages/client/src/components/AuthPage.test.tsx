@@ -121,6 +121,44 @@ describe("AuthPage", () => {
     expect(await screen.findByText("No utility bills have been added yet.")).toBeInTheDocument();
   });
 
+  it("opens asset details and handles history, direct links, and invalid routes", async () => {
+    const asset = { id: 7, type: "house", postalAddress: "1 Main St", landlordName: "Ada", tenantName: "Bob", feeChanges: [] };
+    const secondAsset = { ...asset, id: 8, postalAddress: "2 Main St" };
+    vi.stubGlobal("fetch", vi.fn(async (url: string) => new Response(JSON.stringify(url === "/api/users" ? [] : [asset, secondAsset]))));
+    window.history.replaceState({}, "", "/assets");
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(<QueryClientProvider client={client}><AuthPage
+      user={{ sub: "1", name: "Ada", email: null }} accessToken="token"
+      loading={false} error={false} signedOut={false} onLogin={vi.fn()} onLogout={vi.fn()}
+    /></QueryClientProvider>);
+    fireEvent.click(await screen.findByRole("link", { name: "View details for 1 Main St" }));
+    expect(window.location.pathname).toBe("/assets/7");
+    expect(await screen.findByRole("button", { name: "Save fees" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("link", { name: "Back to assets" }));
+    expect(await screen.findByRole("link", { name: "View details for 1 Main St" })).toBeInTheDocument();
+    act(() => {
+      window.history.replaceState({}, "", "/assets/7");
+      window.dispatchEvent(new PopStateEvent("popstate"));
+    });
+    expect(await screen.findByRole("button", { name: "Save fees" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Add fee change" }));
+    act(() => {
+      window.history.replaceState({}, "", "/assets/8");
+      window.dispatchEvent(new PopStateEvent("popstate"));
+    });
+    expect(screen.getByText("2 Main St")).toBeInTheDocument();
+    expect(screen.queryByLabelText("Fee 1 per month (EUR)")).not.toBeInTheDocument();
+    act(() => {
+      window.history.replaceState({}, "", "/assets/invalid");
+      window.dispatchEvent(new PopStateEvent("popstate"));
+    });
+    expect(screen.getByRole("heading", { name: "Asset not found" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("link", { name: "Back to assets" }));
+    fireEvent.click(screen.getByRole("link", { name: "Add asset" }));
+    expect(window.location.pathname).toBe("/assets/new");
+    expect(screen.getByRole("heading", { name: "Add asset", level: 1 })).toBeInTheDocument();
+  });
+
   it("closes the mobile drawer when the viewport becomes desktop-sized", async () => {
     render(<AuthPage
       user={{ sub: "1", name: "Ada", email: "ada@example.com" }}

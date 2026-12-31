@@ -5,10 +5,11 @@ import { Button } from "./ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "./ui/card";
 import { Sheet, SheetClose, SheetContent, SheetTitle, SheetTrigger } from "./ui/sheet";
 import { UsersPage } from "./UsersPage";
-import { AssetsPage } from "./AssetsPage";
+import { AssetDetailPage, AssetsPage, CreateAssetPage } from "./AssetsPage";
 import { UtilityBillsPage } from "./UtilityBillsPage";
 import { BillDetail, BillOverview } from "./BillOverview";
 import { parseBillRoute } from "../lib/billRoute";
+import { parseAssetRoute } from "../lib/assetRoute";
 
 interface AuthPageProps {
   user: AuthenticatedUser | undefined;
@@ -87,13 +88,15 @@ function SignedInPage({ user, onLogout, accessToken }: { user: AuthenticatedUser
     <nav className="main-nav" aria-label="Main navigation">
       <a href="/" aria-current={path === "/" ? "page" : undefined} onClick={(event) => navigate(event, "/")}>Home</a>
       <a href="/users" aria-current={path === "/users" ? "page" : undefined} onClick={(event) => navigate(event, "/users")}>Users</a>
-      <a href="/assets" aria-current={path === "/assets" ? "page" : undefined} onClick={(event) => navigate(event, "/assets")}>Assets</a>
+      <a href="/assets" aria-current={path === "/assets" || path.startsWith("/assets/") ? "page" : undefined} onClick={(event) => navigate(event, "/assets")}>Assets</a>
       <a href="/utility-bills" aria-current={path === "/utility-bills" ? "page" : undefined} onClick={(event) => navigate(event, "/utility-bills")}>Utility bills</a>
     </nav>
   );
 
   const detail = parseBillRoute(path);
   const billDetailPath = path.startsWith("/utility-bills/");
+  const assetId = parseAssetRoute(path);
+  const assetDetailPath = path.startsWith("/assets/");
 
   const logoutContent = (
     <>
@@ -137,10 +140,13 @@ function SignedInPage({ user, onLogout, accessToken }: { user: AuthenticatedUser
           {logoutContent}
         </Button>
       </aside>
-      <main className={accessToken && (path === "/" || path === "/users" || path === "/assets" || path === "/utility-bills" || billDetailPath) ? "app-main" : "center app-main"}>
+      <main className={accessToken && (path === "/" || path === "/users" || path === "/assets" || assetDetailPath || path === "/utility-bills" || billDetailPath) ? "app-main" : "center app-main"}>
         {path === "/" && accessToken ? <BillOverview accessToken={accessToken} navigate={navigate} /> :
           path === "/users" && accessToken ? <UsersPage accessToken={accessToken} /> :
-          path === "/assets" && accessToken ? <AssetsPage accessToken={accessToken} /> :
+          path === "/assets" && accessToken ? <AssetsPage accessToken={accessToken} navigate={navigate} /> :
+          path === "/assets/new" && accessToken ? <CreateAssetPage accessToken={accessToken} navigate={navigate} /> :
+          assetDetailPath && accessToken ? assetId !== null ? <AssetDetailPage accessToken={accessToken} assetId={assetId} navigate={navigate} /> :
+            <div className="page-content"><h1>Asset not found</h1><a href="/assets" onClick={(event) => navigate(event, "/assets")}>Back to assets</a></div> :
           path === "/utility-bills" && accessToken ? <UtilityBillsPage accessToken={accessToken} /> :
           billDetailPath && accessToken ? detail ? <BillDetail accessToken={accessToken} assetId={detail.assetId} year={detail.year} navigate={navigate} /> :
             <div className="page-content"><h1>Utility bill not found</h1><a href="/" onClick={(event) => navigate(event, "/")}>Back to utility bills</a></div> : <Card className="w-full max-w-md">

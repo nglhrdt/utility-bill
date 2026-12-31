@@ -142,6 +142,8 @@ Use **Utility bills** to create and edit one bill per asset and calendar year. C
 
 The home page lists bills for all your assets. Open a card's link to view its positions and totals at `/utility-bills/{assetId}/{year}`; the asset and year together identify a bill. When signing in from a bill link, the app returns to that bill after the OIDC callback. The Utility bills menu remains available for creating, editing, and comparing bills.
 
+The Assets page lists basic information in cards. Open an asset's details to manage its monthly tenant fees, or use Add asset to create one. Asset links return to the requested page after sign-in.
+
 The API exposes `GET /api/health`, authenticated `GET /api/me`, `PUT /api/me/address`, `GET` and `POST` on `/api/users` and `/api/assets`, `PUT /api/assets/{assetId}/fees`, `GET /api/assets/{assetId}/documents`, and bill listing, creation, updates, PDF creation and Paperless upload under `/api/utility-bills`. Its full contract is in `packages/api/openapi.yaml`.
 
 ## Production container
