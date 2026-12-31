@@ -8,6 +8,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "./ui/card";
 import { Field, FieldGroup, FieldLabel, FieldLegend, FieldSet } from "./ui/field";
 import { Input } from "./ui/input";
 import { NativeSelect, NativeSelectOption } from "./ui/native-select";
+import { ComparisonCharts } from "./ComparisonCharts";
 
 const euros = (cents: number) => new Intl.NumberFormat("en", { style: "currency", currency: "EUR" }).format(cents / 100);
 const difference = (cents: number) => new Intl.NumberFormat("en", { style: "currency", currency: "EUR", signDisplay: "exceptZero" }).format(cents / 100);
@@ -56,7 +57,8 @@ export function UtilityBillsPage({ accessToken }: { accessToken: string }) {
       {assetId !== null && bills.isError && <p role="alert">Unable to load bills. Please try again.</p>}
       {assetId !== null && bills.data && <>
         {bills.data.length === 0 ? <p>No utility bills have been added for this asset.</p> :
-          <BillComparison key={assetId} bills={bills.data} onSelect={(bill, editing) => { setSelectedBill({ bill, editing }); setFormKey((key) => key + 1); }} />}
+          <><BillComparison key={assetId} bills={bills.data} onSelect={(bill, editing) => { setSelectedBill({ bill, editing }); setFormKey((key) => key + 1); }} />
+            <ComparisonCharts key={assetId} bills={bills.data} /></>}
         <BillForm key={`${assetId}-${formKey}`} assetId={assetId} accessToken={accessToken} selectedBill={selectedBill} bills={bills.data} onSaved={resetForm} onCancel={resetForm} />
       </>}
     </div>
